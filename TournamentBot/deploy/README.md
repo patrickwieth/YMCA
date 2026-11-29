@@ -39,19 +39,20 @@ Allow inbound TCP ports `12400`–`12407`. The join page is deliberately publish
 The existing `herd` nginx container must:
 
 1. mount `nginx-tournament.conf` into `/etc/nginx/conf.d/tournament.conf`;
-2. mount `/etc/letsencrypt` read-only at the same path;
-3. mount `/var/www/certbot` at the same path;
+2. expose the certificate files under `/etc/letsencrypt` read-only (prefer a directory mount for new deployments; the live controller currently has individual file binds);
+3. expose the existing host file share at `/files`; the dedicated ACME webroot is `/files/.ymca-tls-acme` inside nginx;
 4. remain attached to the external `cardchain_default` network.
 
 The tournament bot joins this network as `ymca-tournament-bot`, which is the upstream name used by the nginx configuration.
 
-Issue the certificate using the webroot after the HTTP server block has been loaded:
+Use the **host-side** path backing `/files`, with `/.ymca-tls-acme` appended, as
+Certbot's webroot. The HTTP ACME location must be reachable before issuing/renewing.
+Do not use standalone authentication: nginx already owns port 80. Do not stop nginx,
+the bot or game servers for certificate renewal.
 
-```sh
-sudo mkdir -p /var/www/certbot
-sudo certbot certonly --webroot -w /var/www/certbot \
-  -d tournament.crowdcontrol.network
-```
+The live controller was repaired on 2026-11-29. Its lineage now persists webroot
+authentication, with a scoped deploy hook and twice-daily systemd timer. See
+`../../docs/tournament-tls-20261129.md` for installed paths and verified outcome.
 
 Test and reload nginx:
 
@@ -60,7 +61,12 @@ docker exec herd nginx -t
 docker exec herd nginx -s reload
 ```
 
-Certificate renewal should reload nginx after success. For example, a root cron/systemd renewal hook can execute `docker exec herd nginx -s reload`.
+Certificate renewal must update the files **visible inside the container** before
+reloading nginx. A reload alone is insufficient for individual file bind mounts:
+Certbot rotates symlinks, while Docker keeps the old inode mounted.
+`tournament-tls-deploy.py` handles those binds without container recreation and
+preserves the original Certbot archive contents. Do not replace it with a bare
+reload command until the mounts have actually been migrated to a directory mount.
 
 ## Operations
 
