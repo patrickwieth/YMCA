@@ -75,6 +75,10 @@ namespace OpenRA.Mods.CA.UtilityCommands
 				zip.CreateEntry("map.yaml"); zip.CreateEntry("MAP.YAML");
 			}
 			Reject(duplicateArchive.ToArray(), replay.GameInfo.MapUid, "duplicate entries");
+			using var tooManyEntries = new MemoryStream();
+			using (var zip = new ZipArchive(tooManyEntries, ZipArchiveMode.Create, true))
+				for (var i = 0; i < 1025; i++) zip.CreateEntry("art/entry-" + i + ".png");
+			Reject(tooManyEntries.ToArray(), replay.GameInfo.MapUid, "excessive entry count");
 			using var oversized = new MemoryStream();
 			using (var zip = new ZipArchive(oversized, ZipArchiveMode.Create, true))
 			using (var stream = zip.CreateEntry("map.bin", CompressionLevel.Fastest).Open())

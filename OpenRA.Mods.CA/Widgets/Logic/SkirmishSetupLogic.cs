@@ -102,7 +102,7 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 			Show();
 		}
 
-		static bool Compatible(GeneratedMapMode mode, MapGenerationPreset preset) => mode != GeneratedMapMode.Strategic ||
+		static bool Compatible(GeneratedMapMode mode, MapGenerationPreset preset) => preset == MapGenerationPreset.Urban ? mode == GeneratedMapMode.Tactical : mode != GeneratedMapMode.Strategic ||
 			(preset != MapGenerationPreset.BattleNexus && preset != MapGenerationPreset.Continents &&
 			preset != MapGenerationPreset.Archipelago && preset != MapGenerationPreset.Migration);
 
@@ -155,6 +155,7 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 		void ResetOptions()
 		{
 			if (customize) preset = customSettings.BasePreset;
+			if (preset != MapGenerationPreset.Urban && players > 12 && players < 16) players = 12;
 			options = DebugMapGeneratorCommand.ParseOptions(new[] { "setup", ".", "mode=" + mode, "preset=" + preset,
 				"players=" + players, "teams=2", "seed=" + Game.CosmeticRandom.Next(1, int.MaxValue), "size=auto" });
 			if (customize)
@@ -195,7 +196,7 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 			else if (stage == 1)
 			{
 
-				DropDown("Players (automatic size)", 38, new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16 }, () => players,
+				DropDown("Players (automatic size)", 38, preset == MapGenerationPreset.Urban ? Enumerable.Range(2, 15).ToArray() : new[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16 }, () => players,
 					value => { var seed = options.Seed; players = value; ResetOptions(); options.Seed = seed; Show(); });
 				// UI order only: keep serialized preset values and generator dispatch unchanged.
 				var presets = RuntimeCompat.EnumValues<MapGenerationPreset>().Select(p => p switch
@@ -209,18 +210,21 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 					var choice = presets[i];
 					content.AddChild(new SkirmishPresetButtonWidget(modData, choice)
 					{
-						Bounds = new WidgetBounds(i % 3 * 270, 76 + i / 3 * 102, 250, 100),
+						Bounds = new WidgetBounds(i % 3 * 270, 76 + i / 3 * (presets.Length > 9 ? 76 : 102), 250, presets.Length > 9 ? 72 : 100),
+						LeftMargin = presets.Length > 9 ? 76 : 104,
 						GetText = () => Title(choice), IsDisabled = () => busy,
 						IsHighlighted = () => !customize && preset == choice,
 						OnClick = () => { preset = choice; customize = false; ResetOptions(); Show(); },
 					});
 				}
-				Button("Custom Map Parameters", 135, 385, 250, () =>
+				Button("Custom Map Parameters", 0, 385, 250, () =>
 				{
 					if (!customSettings.Compatible(mode)) customSettings = new CustomMapSettings();
 					customize = true; ResetOptions(); stage = 2; Show();
 				});
-				Button("Handcrafted Maps", 405, 385, 250, ChooseMap);
+				Button("Handcrafted Maps", 270, 385, 250, () => ChooseMap(false));
+				if (mode == GeneratedMapMode.Tactical)
+					Button("Urban Examples", 540, 385, 250, () => ChooseMap(true));
 			}
 			else ShowCustomization();
 		}
@@ -308,13 +312,19 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 			IsHandcraftedPackage(map.PackageName, map.Categories) &&
 			!(map.Title ?? "").Contains("[REVIEW", StringComparison.OrdinalIgnoreCase);
 
-		void ChooseMap()
+		internal static bool IsUrbanMap(MapPreview map) => IsSelectableMap(map) && map.Class == MapClassification.System &&
+			(Path.GetFileName(map.PackageName?.Replace('\\', '/') ?? "") == "soviet-winter-city-dev.oramap" ||
+				(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(map.PackageName?.Replace('\\', '/') ?? ""),
+					@"^urban-generated-(8|12)-[0-9a-f]{8}\.oramap$") && map.Categories.Contains("Generated Urban", StringComparer.OrdinalIgnoreCase))) &&
+			map.Categories.Contains("Urban Warfare", StringComparer.OrdinalIgnoreCase);
+
+		void ChooseMap(bool urban)
 		{
 
 			// Unknown packages are historical/development maps: retain UID lookup for
 			// replays, but never promote them into this chooser's remote-map pool.
-			var pool = new HashSet<string>(modData.MapCache.Where(m => IsHandcraftedMap(m) && Matches(m) && (allowedMapPool == null || allowedMapPool.Contains(m.Uid))).Select(m => m.Uid));
-			if (pool.Count == 0) { status = "No handcrafted maps available for " + mode + " in this map pool."; return; }
+			var pool = new HashSet<string>(modData.MapCache.Where(m => (urban ? IsUrbanMap(m) : IsHandcraftedMap(m)) && Matches(m) && (allowedMapPool == null || allowedMapPool.Contains(m.Uid))).Select(m => m.Uid));
+			if (pool.Count == 0) { status = "No " + (urban ? "urban" : "handcrafted") + " maps available for " + mode + " in this map pool."; return; }
 			// Reuse the engine's restricted-map-pool support, including its random selector.
 			Game.OpenWindow("MAPCHOOSER_PANEL", new WidgetArgs
 			{
@@ -323,7 +333,7 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 				{ "onExit", (Action)(() => { }) },
 				{ "onSelect", (Action<string>)(uid => { if (uid != null && pool.Contains(uid) && Matches(modData.MapCache[uid])) { Ui.CloseWindow(); onSelect(uid); } }) },
 			});
-			Ui.CurrentWindow().Get<ButtonWidget>("REMOTE_MAPS_TAB_BUTTON").GetText = () => "Handcrafted Maps";
+			Ui.CurrentWindow().Get<ButtonWidget>("REMOTE_MAPS_TAB_BUTTON").GetText = () => urban ? "Urban Maps" : "Handcrafted Maps";
 		}
 
 		void Generate()

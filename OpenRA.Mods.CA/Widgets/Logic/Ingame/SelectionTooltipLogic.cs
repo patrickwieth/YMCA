@@ -33,6 +33,9 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 
 		readonly World world;
 		int selectionHash;
+		int nextUrbanRefresh;
+		readonly ButtonWidget urbanEvacuate;
+		readonly int originalDescLabelY;
 		readonly Widget widget;
 		int originalDescLabelHeight;
 		int iconMargin;
@@ -50,13 +53,38 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 
 			X = widget.Bounds.X;
 			Y = widget.Bounds.Y;
+			originalDescLabelY = widget.Get<LabelWidget>("DESC").Bounds.Y;
+			urbanEvacuate = new ButtonWidget(Game.ModData)
+			{
+				Id = "URBAN_EVACUATE",
+				Bounds = new WidgetBounds(9, 0, 210, 26),
+				GetText = () => world.Selection.Actors.FirstOrDefault()?.TraitOrDefault<OpenRA.Mods.AS.Traits.Garrisonable>() != null
+					? "Hausbesatzung raeumen" : "Eigene Besatzung raeumen",
+				IsVisible = () => world.LocalPlayer != null &&
+					((world.Selection.Actors.FirstOrDefault()?.TraitOrDefault<UrbanIncomeBuilding>()?.Count(world.LocalPlayer) ?? 0) > 0 ||
+						(world.Selection.Actors.FirstOrDefault() is Actor house && house.Owner == world.LocalPlayer &&
+						 house.TraitOrDefault<UrbanBuildingDetails>() != null &&
+						 (house.TraitOrDefault<OpenRA.Mods.AS.Traits.Garrisonable>()?.GarrisonerCount ?? 0) > 0)),
+				OnClick = () =>
+				{
+					var target = world.Selection.Actors.FirstOrDefault();
+					if (world.LocalPlayer != null && target?.TraitOrDefault<UrbanIncomeBuilding>()?.Count(world.LocalPlayer) > 0)
+						world.IssueOrder(new Order("UrbanEvacuate", world.LocalPlayer.PlayerActor, Target.FromActor(target), false));
+					else if (target != null && target.Owner == world.LocalPlayer && target.TraitOrDefault<UrbanBuildingDetails>() != null &&
+						target.TraitOrDefault<OpenRA.Mods.AS.Traits.Garrisonable>()?.GarrisonerCount > 0)
+						world.IssueOrder(new Order("Unload", target, false));
+				},
+			};
+			widget.AddChild(urbanEvacuate);
 		}
 
 		public override void Tick()
 		{
-			if (selectionHash == world.Selection.Hash)
+			if (selectionHash == world.Selection.Hash &&
+				(world.WorldTick < nextUrbanRefresh || world.Selection.Actors.FirstOrDefault()?.TraitOrDefault<UrbanBuildingDetails>() == null))
 				return;
 
+			nextUrbanRefresh = world.WorldTick + 5;
 			UpdateTooltip();
 			selectionHash = world.Selection.Hash;
 		}
@@ -263,6 +291,10 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 				}
 			}
 
+			var urbanDetails = actor.TraitOrDefault<UrbanBuildingDetails>();
+			descLabel.Bounds.Y = urbanDetails == null ? originalDescLabelY : 32;
+			if (actorIconWidget != null) actorIconWidget.Visible = urbanDetails == null;
+			if (urbanDetails != null) descLabel.Text = urbanDetails.Describe(world.LocalPlayer);
 			var descSize = descLabel.Text != "" ? descFont.Measure(descLabel.Text) : new int2(0, 0);
 
 			descLabel.Bounds.Width = descSize.X;
@@ -324,6 +356,12 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 			// Set the bottom margin to match the top margin
 			var rightHeight = armorTypeIcon.Bounds.Bottom;
 			widget.Bounds.Height = Math.Max(leftHeight, rightHeight);
+			if (urbanEvacuate.IsVisible())
+			{
+				urbanEvacuate.Bounds.Y = widget.Bounds.Height;
+				widget.Bounds.Height += urbanEvacuate.Bounds.Height + 8;
+				widget.Bounds.Width = Math.Max(widget.Bounds.Width, urbanEvacuate.Bounds.Right + 9);
+			}
 			widget.Bounds.X = X;
 			widget.Bounds.Y = Y - widget.Bounds.Height;
 		}

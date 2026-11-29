@@ -60,6 +60,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 
 		public string Export(MapPlan plan, MapGenerationOptions options, string outputDirectory, bool temporary = false)
 		{
+			if (options.Preset == MapGenerationPreset.Urban) return new UrbanCityExporter(plan).Export(options, outputDirectory, temporary);
 			if (!(modData.DefaultTerrainInfo[Tileset] is DefaultTerrain terrainInfo))
 				throw new InvalidDataException($"Tileset '{Tileset}' does not use the expected terrain parser.");
 

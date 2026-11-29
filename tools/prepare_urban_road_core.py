@@ -110,11 +110,11 @@ def prepare():
 
     # Unscaled source assets in a freely recomposed 128x64 native-grid test.
     # A visual development assembly, not evidence of engine passability or balance.
-    board = Image.new('RGBA', (1536,864), (34,42,48,255))
-    cells = [(u,v) for u in range(11) for v in range(11)]
-    roads = {(u,v) for u,v in cells if u in (1,5,9) or v in (1,5,9)}
+    board = Image.new('RGBA', (2560,1408), (34,42,48,255))
+    cells = [(u,v) for u in range(19) for v in range(19)]
+    roads = {(u,v) for u,v in cells if u in (1,7,13,17) or v in (1,7,13,17)}
     def origin(u,v):
-        return round((u-v)*64+704), round((u+v)*32+64)
+        return round((u-v)*64+1216), round((u+v)*32+64)
     for u,v in sorted(cells, key=lambda p: sum(p)):
         variant = (u*3+v*5) % 16
         tile = snow.crop(((variant%8)*128,(variant//8)*64,
@@ -126,17 +126,39 @@ def prepare():
         connections = sum(1 << bit for bit,(du,dv) in enumerate(DIRECTIONS)
                           if (u+du,v+dv) in roads)
         surface = marked.get(connections,tiles[connections])
-        if connections == 5 and u+1 in (1,5,9):
+        if connections == 5 and u+1 in (1,7,13,17):
             surface = crossing
         board.alpha_composite(surface, origin(u,v))
     placements = [
-        ('city-shop-block',3,3),
-        ('village-cottage-porch',7,3), ('snow-log-house',6.5,8),
-        ('village-timber-house',8,7), ('village-barn',8,4),
-        ('wooden-utility-hall',4.25,7), ('roofed-stone-well',3,4),
-        ('small-well',8,8), ('empty-handcart',7,4),
-        ('city-minibus-se',2.25,3.75), ('delivery-truck-se',3,8.25),
-        ('city-compact-se',6.25,2.25), ('city-van-se',6.25,6.25),
+        ('soviet-weathered-apartments',3,3),
+        ('city-brick-shop-apartments',5.2,3),
+        ('soviet-apartment-block',3,5.2),
+        ('soviet-district-bank',5.2,5.2),
+        ('city-brick-shop-apartments',9,3),
+        ('soviet-weathered-apartments',11.2,3),
+        ('soviet-apartment-block',9,5.2),
+        ('soviet-village-shop',11.2,5.2),
+        ('soviet-weathered-apartments',3,9),
+        ('soviet-apartment-block',5.2,9),
+        ('city-brick-shop-apartments',3,11.2),
+        ('soviet-brick-workshop',5.2,11.2),
+        ('soviet-small-factory',9,9),
+        ('soviet-rusted-warehouse',11.2,9),
+        ('soviet-oil-pumpjack',9,11.2),
+        ('soviet-compact-refinery',11.2,11.2),
+        ('soviet-brick-warehouse',3,15),
+        ('soviet-brick-workshop',5.2,15),
+        ('soviet-village-shop',15,3),
+        ('village-timber-house',15,5.4),
+        ('village-cottage-porch',9,15),
+        ('snow-log-house',11.2,15),
+        ('village-timber-house',15,9),
+        ('village-barn',15,11.2),
+        ('snow-log-house',15,15),
+        ('roofed-stone-well',10,15.5), ('small-well',16,15.5),
+        ('empty-handcart',15,4.3),
+        ('city-minibus-se',2.2,3.9), ('delivery-truck-se',10.2,11.8),
+        ('city-compact-se',14.2,2.2), ('city-van-se',10.1,2.2),
     ]
     for name,u,v in sorted(placements, key=lambda p:p[1]+p[2]):
         record = catalog[name]

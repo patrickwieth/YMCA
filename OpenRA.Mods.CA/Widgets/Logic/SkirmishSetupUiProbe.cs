@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenRA.Mods.Common.Widgets;
+using OpenRA.Mods.CA.Traits;
+using OpenRA.Mods.CA.MapGeneration;
 using OpenRA.Network;
 using OpenRA.Widgets;
 
@@ -21,6 +23,23 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 			if (!output.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("UI probe output must be below the dedicated temp directory.");
 			Directory.CreateDirectory(output);
 			var log = Path.Combine(output, "results.txt"); File.WriteAllText(log, "");
+			var restoreSave = Environment.GetEnvironmentVariable("YMCA_URBAN_SAVE_LOAD");
+			if (!string.IsNullOrEmpty(restoreSave))
+			{
+				if (restoreSave != Path.GetFileName(restoreSave) || !restoreSave.EndsWith(".orasav", StringComparison.Ordinal))
+					throw new ArgumentException("Save-load probe accepts a save basename only.");
+				var save = new GameSave(Path.Combine(Platform.SupportDir, "Saves", Game.ModData.Manifest.Id,
+					Game.ModData.Manifest.Metadata.Version, restoreSave));
+				var savedMap = Game.ModData.MapCache[save.GlobalSettings.Map];
+				var retainedRoot = Path.GetFullPath(Path.Combine(Platform.SupportDir, "maps", "ca", "saved-generated")) + Path.DirectorySeparatorChar;
+				if (savedMap.Status != MapStatus.Available || savedMap.Class != MapClassification.Unknown ||
+					!Path.GetFullPath(savedMap.PackageName).StartsWith(retainedRoot, StringComparison.OrdinalIgnoreCase))
+					throw new InvalidOperationException($"Cold save load must use the hidden retained snapshot, not a prepared/default map: status={savedMap.Status}, class={savedMap.Class}, package={savedMap.PackageName}, expectedRoot={retainedRoot}, uid={save.GlobalSettings.Map}");
+				File.AppendAllText(log, "SAVELOAD COLD MAP " + savedMap.Uid + "\n");
+				Game.RunAfterTick(() => Game.CreateAndStartLocalServer(savedMap.Uid, new[] {
+					Order.FromTargetString("LoadGameSave", restoreSave, true), Order.Command($"state {Session.ClientState.Ready}") }));
+				return;
+			}
 			OrderManager lobby = null;
 			Action<OrderManager, string, NetworkConnection> connected = (manager, password, connection) => lobby = manager;
 			Game.ConnectionStateChanged += connected;
@@ -67,6 +86,121 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 			}
 			void Back() => Ui.CurrentWindow().Get<ButtonWidget>("BACK").OnClick();
 			void Capture(string name) => Game.Renderer.SaveScreenshot(Path.Combine(output, name + ".png"));
+			var runtimePlayers = Environment.GetEnvironmentVariable("YMCA_URBAN_RUNTIME_PLAYERS");
+			if (!string.IsNullOrEmpty(runtimePlayers))
+			{
+				if (!int.TryParse(runtimePlayers, out var count) || count < 2 || count > 16) throw new ArgumentException("Invalid Urban runtime probe player count.");
+				Game.RunAfterDelay(1200, () => { menu.Get<ButtonWidget>("SINGLEPLAYER_BUTTON").OnClick(); menu.Get<ButtonWidget>("SKIRMISH_BUTTON").OnClick(); });
+				Game.RunAfterDelay(2500, () => { Click("Tactical"); CheckPreviews(10); ClickPreview("Urban"); });
+				Game.RunAfterDelay(3500, () => { Choose("Players (automatic size)", runtimePlayers); Capture("urban-button"); });
+				Game.RunAfterDelay(4500, () => { Capture("urban-chooser"); Click("Generate and enter lobby"); });
+				var attempts = 240;
+				Action check = null;
+				check = () =>
+				{
+					if (lobby == null || string.IsNullOrEmpty(lobby.LobbyInfo.GlobalSettings.Map))
+					{
+						if (--attempts == 0) throw new InvalidOperationException("Urban native generation did not reach a lobby.");
+						Game.RunAfterDelay(500, check); return;
+					}
+					var map = Game.ModData.MapCache[lobby.LobbyInfo.GlobalSettings.Map];
+					if (map.Class != MapClassification.User || map.PlayerCount != count || !map.Title.StartsWith("Tactical Urban ", StringComparison.Ordinal) ||
+						!GeneratedMapInstallation.TryGetRecipe(Game.ModData, map.Uid, out var recipe) || GeneratedMapRecipe.Decode(recipe).Preset != MapGenerationPreset.Urban)
+						throw new InvalidOperationException("Urban must be a newly generated User map with a real synchronized recipe, not a selected example.");
+					File.Copy(map.PackageName, Path.Combine(output, "urban-runtime.oramap"));
+					Capture("urban-lobby");
+					File.AppendAllText(log, $"URBAN CHOOSER PASS: native Urban preset, {count} players, automatic generation.\nURBAN LOBBY PASS: {map.Title}, UID {map.Uid}, recipe {recipe}.\n");
+					Game.RunAfterDelay(1200, () => Ui.CurrentWindow().Get<ButtonWidget>("START_GAME_BUTTON").OnClick());
+					var starts = 180;
+					Action started = null;
+					started = () =>
+					{
+						var world = lobby.World;
+						if (world == null || world.Type != WorldType.Regular || world.WorldTick < 10)
+						{
+							if (--starts == 0) throw new InvalidOperationException("Generated Urban map did not start.");
+							Game.RunAfterDelay(500, started); return;
+						}
+						if (!world.Actors.Any(a => a.Info.Name == "mcv.soviet") || !world.Actors.Any(a => a.Info.Name.StartsWith("urban.runtime.object.", StringComparison.Ordinal)) ||
+							world.Actors.Any(a => a.TraitOrDefault<PlateauMovementProbe>() != null) || world.WorldActor.TraitOrDefault<UrbanOccupationProbe>() != null)
+							throw new InvalidOperationException("Generated Urban start lacks bases/city or contains diagnostics.");
+						Capture("urban-public-city");
+						File.AppendAllText(log, "URBAN PUBLIC GAME PASS: generated through regular preset/player controls, lobby Start, real world with MCV and city, no diagnostic traits.\n");
+					};
+					Game.RunAfterDelay(2500, started);
+				};
+				Game.RunAfterDelay(7000, check);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("YMCA_URBAN_PICKER_ONLY") == "1")
+			{
+				var generatedPlayers = Environment.GetEnvironmentVariable("YMCA_URBAN_GENERATED_PLAYERS");
+				var generated = generatedPlayers == "8" || generatedPlayers == "12";
+				var wantedTitle = generated ? $"[DEV] Generated Winter City {generatedPlayers}P / Seed " : "[DEV] Soviet Winter City";
+				string selectedUrbanUid = null;
+				Game.RunAfterDelay(1200, () => { menu.Get<ButtonWidget>("SINGLEPLAYER_BUTTON").OnClick(); menu.Get<ButtonWidget>("SKIRMISH_BUTTON").OnClick(); });
+				Game.RunAfterDelay(2500, () => { Click("Tactical"); Capture("urban-button"); });
+				Game.RunAfterDelay(3500, () => Click("Urban Examples"));
+				Game.RunAfterDelay(5000, () =>
+				{
+					var maps = Game.ModData.MapCache.Where(SkirmishSetupLogic.IsUrbanMap).ToArray();
+					var rows = Descendants(Ui.CurrentWindow()).OfType<ScrollItemWidget>().Where(row =>
+						row.GetOrNull<MapPreviewWidget>("PREVIEW")?.Preview?.Invoke()?.Title?.StartsWith(wantedTitle, StringComparison.Ordinal) == true && row.IsVisible()).ToArray();
+					if (!maps.Any() || rows.Length < 1 || Ui.CurrentWindow().Get<ButtonWidget>("REMOTE_MAPS_TAB_BUTTON").GetText() != "Urban Maps")
+						throw new InvalidOperationException("Urban map missing from the actual visible chooser rows.");
+					rows[0].OnClick();
+					var selected = rows[0].Get<MapPreviewWidget>("PREVIEW").Preview();
+					selectedUrbanUid = selected.Uid;
+					if (generated && selected.PlayerCount != int.Parse(generatedPlayers))
+						throw new InvalidOperationException("Generated city has incorrect player capacity.");
+					Capture("urban-chooser");
+					File.AppendAllText(log, $"URBAN CHOOSER PASS: {selected.Title}, capacity {selected.PlayerCount}, UID {selected.Uid}, visible in Tactical > Urban Maps.\n");
+					Ui.CurrentWindow().Get<ButtonWidget>("BUTTON_OK").OnClick();
+				});
+				var remainingLobbyChecks = 120;
+				Action checkUrbanLobby = null;
+				checkUrbanLobby = () =>
+				{
+					if (lobby == null || lobby.LobbyInfo.GlobalSettings.Map != selectedUrbanUid)
+					{
+						if (--remainingLobbyChecks == 0)
+							throw new InvalidOperationException("Urban chooser did not select the city in the lobby.");
+						Game.RunAfterDelay(500, checkUrbanLobby);
+						return;
+					}
+					Capture("urban-lobby");
+					File.AppendAllText(log, "URBAN LOBBY PASS: selected city UID in the real skirmish lobby.\n");
+					if (Environment.GetEnvironmentVariable("YMCA_URBAN_GAMEPLAY_PROBE") == "1")
+					{
+						Game.RunAfterDelay(1200, () => Ui.CurrentWindow().Get<ButtonWidget>("START_GAME_BUTTON").OnClick());
+						var remainingStartChecks = 120;
+						Action checkPublicCity = null;
+						checkPublicCity = () =>
+						{
+							var world = lobby.World;
+							if (world == null || world.Type != WorldType.Regular || world.WorldTick < 5)
+							{
+								if (--remainingStartChecks == 0) throw new InvalidOperationException("Public urban game did not start.");
+								Game.RunAfterDelay(500, checkPublicCity); return;
+							}
+							var bank = world.Actors.Single(a => a.TraitOrDefault<UrbanIncomeBuilding>()?.Info.Income == 25);
+							if (bank.Owner.InternalName != "Creeps" || bank.Trait<UrbanIncomeBuilding>().Occupants.Count != 2 ||
+								world.WorldActor.TraitOrDefault<UrbanOccupationProbe>() != null ||
+								world.Actors.Any(a => a.TraitOrDefault<PlateauMovementProbe>() != null))
+								throw new InvalidOperationException("Public city occupation setup or diagnostic isolation failed.");
+							world.Selection.Combine(world, new[] { bank }, false, false);
+							Game.RunAfterDelay(500, () =>
+							{
+								Capture("urban-public-city");
+								File.AppendAllText(log, "URBAN PUBLIC GAME PASS: started through lobby, two enemy bank defenders, no automatic probes.\n");
+							});
+						};
+						Game.RunAfterDelay(2500, checkPublicCity);
+					}
+				};
+				Game.RunAfterDelay(9000, checkUrbanLobby);
+				return;
+			}
 			if (Environment.GetEnvironmentVariable("YMCA_HANDCRAFTED_PICKER_ONLY") == "1")
 			{
 				Game.RunAfterDelay(1200, () => { menu.Get<ButtonWidget>("SINGLEPLAYER_BUTTON").OnClick(); menu.Get<ButtonWidget>("SKIRMISH_BUTTON").OnClick(); });
@@ -145,7 +279,7 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 				}),
 				(1200, () =>
 				{
-					CheckPreviews(9); Capture("tactical-presets"); ClickPreview(preset); Back();
+					CheckPreviews(10); Capture("tactical-presets"); ClickPreview(preset); Back();
 					Click("Strategic"); Click(preset);
 					File.AppendAllText(log, "UI PASS direct presets, compatible choices, hand-made chooser/cancel, customize and back navigation.\n");
 					Click("Generate and enter lobby");

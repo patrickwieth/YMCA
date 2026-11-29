@@ -29,7 +29,7 @@ namespace OpenRA.Mods.CA.Widgets
 		{
 			base.Draw();
 			var offset = 6 + (Depressed ? VisualHeight : 0);
-			WidgetUtils.DrawSprite(preview, new float2(RenderBounds.X + offset, RenderBounds.Y + offset), new Size(88, 88));
+			WidgetUtils.DrawSprite(preview, new float2(RenderBounds.X + offset, RenderBounds.Y + offset), new Size(System.Math.Min(88, RenderBounds.Height - 12), System.Math.Min(88, RenderBounds.Height - 12)));
 		}
 	}
 }

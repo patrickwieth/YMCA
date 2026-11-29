@@ -29,13 +29,13 @@ try {
         New-Item -ItemType Directory -Path $support | Out-Null
         New-Item -ItemType Junction -Path (Join-Path $support 'Content') -Target "$env:APPDATA\OpenRA\Content" | Out-Null
         Copy-Item "$env:APPDATA\OpenRA\settings.yaml" (Join-Path $support 'settings.yaml')
-        $arguments = @('Game.Mod=ca', 'Engine.EngineDir=..', "Engine.ModSearchPaths=$env:MOD_SEARCH_PATHS", "Engine.SupportDir=$support", 'Debug.EnableSimulationPerfLogging=false')
+        $arguments = @('Game.Mod=ca', "Engine.EngineDir=$engine", "Engine.ModSearchPaths=$env:MOD_SEARCH_PATHS", "Engine.SupportDir=$support", 'Debug.EnableSimulationPerfLogging=false')
         if ($name -eq 'server') {
             $exe = Join-Path $engine 'bin\OpenRA.Server.exe'
-            $arguments += @('Server.Name=RubberduckLoopbackTest', "Server.ListenPort=$Port", 'Server.AdvertiseOnline=false', 'Server.EnableNat=false', 'Server.QueryMapRepository=false', "Server.Map=$uid")
+            $arguments += @('Server.Name=RubberduckLoopbackTest', "Server.ListenPort=$Port", 'Server.AdvertiseOnline=false', 'Server.AllowedPlayerNames=client-a,client-b', 'Server.EnableNat=false', 'Server.QueryMapRepository=false', "Server.Map=$uid")
         } else {
             $exe = Join-Path $engine 'bin\OpenRA.exe'
-            $arguments += @("Launch.Connect=127.0.0.1:$Port", "Player.Name=$name", 'Graphics.Mode=Windowed', 'Graphics.WindowedSize=1024,768', 'Sound.SoundVolume=0', 'Sound.MusicVolume=0')
+            $arguments += @("Launch.Connect=127.0.0.1:$Port", "Player.Name=$name", 'Game.ViewportEdgeScroll=false', 'Graphics.Mode=Windowed', 'Graphics.WindowedSize=1024,768', 'Sound.SoundVolume=0', 'Sound.MusicVolume=0')
         }
         $quoted = $arguments | ForEach-Object { '"' + $_ + '"' }
         $processes += Start-Process -FilePath $exe -ArgumentList $quoted -WorkingDirectory $engine -PassThru -RedirectStandardOutput (Join-Path $output "$name.stdout.log") -RedirectStandardError (Join-Path $output "$name.stderr.log")
@@ -47,6 +47,13 @@ try {
                 if ((Get-Date) -gt $listenDeadline) { throw 'Dedicated server did not begin listening.' }
                 Start-Sleep -Milliseconds 500
             }
+            $serverLog = Join-Path $support 'Logs\dedicated-server.log'
+            while (-not ((Test-Path $serverLog) -and (Select-String -Path $serverLog -Pattern 'Initial map:' -Quiet))) {
+                $processes[-1].Refresh()
+                if ($processes[-1].HasExited -or (Get-Date) -gt $listenDeadline) { throw 'Dedicated server did not initialize its map.' }
+                Start-Sleep -Milliseconds 500
+            }
+            if (-not (Select-String -Path $serverLog -Pattern "Initial map: $uid" -Quiet)) { throw 'Dedicated server selected a different map instead of the requested fixture.' }
         }
     }
     $deadline = (Get-Date).AddSeconds($TimeoutSec)

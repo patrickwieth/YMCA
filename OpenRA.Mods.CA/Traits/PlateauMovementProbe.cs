@@ -17,6 +17,8 @@ namespace OpenRA.Mods.CA.Traits
 		public readonly bool BlockedCliffFoot = false;
 		public readonly bool ValidateRampGuards = false;
 		public readonly bool LoweredCliffFoot = false;
+		public readonly ushort LoweredGroundTemplate = 1000;
+		public readonly CPos[] CorridorCells = Array.Empty<CPos>();
 		public readonly bool GroundRoute = false;
 		public readonly bool ValidateTerrainTilt = false;
 		public readonly bool ExpectTerrainTilt = false;
@@ -61,13 +63,15 @@ namespace OpenRA.Mods.CA.Traits
 		void TickLowered(Actor self)
 		{
 			if (stage == 2) return;
+			if (info.CorridorCells.Length > 0 && !info.CorridorCells.Contains(self.Location))
+				throw new InvalidOperationException("Alley probe left its declared access corridor: " + self.Info.Name);
 			var map = self.World.Map;
 			var mobile = self.Trait<Mobile>();
 			if (++ticks == 1)
 			{
 				start = self.Location;
 				if (start != info.CliffTop || map.Height[start] != 0 || map.Height[info.CliffBottom] != 0 ||
-					map.Ramp[start] != 0 || map.Ramp[info.CliffBottom] != 0 || map.Tiles[start].Type != 1000 || map.Tiles[info.CliffBottom].Type != 1000 ||
+					map.Ramp[start] != 0 || map.Ramp[info.CliffBottom] != 0 || map.Tiles[start].Type != info.LoweredGroundTemplate || map.Tiles[info.CliffBottom].Type != info.LoweredGroundTemplate ||
 					mobile.Locomotor.MovementCostToEnterCell(self, start, info.CliffBottom, BlockedByActor.None, null) == PathGraph.MovementCostForUnreachableCell ||
 					mobile.Locomotor.MovementCostToEnterCell(self, info.CliffBottom, start, BlockedByActor.None, null) == PathGraph.MovementCostForUnreachableCell)
 					throw new InvalidOperationException("Lowered cliff still blocks entry: " + self.Info.Name);
@@ -76,7 +80,11 @@ namespace OpenRA.Mods.CA.Traits
 			var target = stage == 0 ? info.CliffBottom : start;
 			if (ticks == 10 || (stage == 1 && ticks == returnAt))
 			{
+				WriteResult(info.ResultPath, $"LOWERED PATH BEGIN {self.Info.Name}: leg {stage}, tick {ticks}.");
 				var path = mobile.PathFinder.FindPathToTargetCell(self, new[] { self.Location }, target, BlockedByActor.Immovable);
+				WriteResult(info.ResultPath, $"LOWERED PATH END {self.Info.Name}: {path.Count} cells.");
+				if (info.CorridorCells.Length > 0 && path.Any(c => !info.CorridorCells.Contains(c)))
+					throw new InvalidOperationException("Native route bypasses the declared alley: " + self.Info.Name);
 				if (path.Count == 0 || path.Any(c => map.Height[c] != 0 || map.Ramp[c] != 0))
 					throw new InvalidOperationException("Lowered cliff path is not flat: " + self.Info.Name);
 				self.QueueActivity(false, mobile.MoveTo(target));

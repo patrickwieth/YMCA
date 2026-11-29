@@ -7,6 +7,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 		public static MapPlan Generate(MapGenerationOptions options)
 		{
 			options.Validate();
+			if (options.Preset == MapGenerationPreset.Urban) return UrbanCityRuntime.Generate(options);
 			if (options.Custom?.Topology == CustomTopology.OpenPlains)
 			{
 				options.MountainLines = options.Custom.Plains == PlainsSubtype.Rocky;

@@ -39,7 +39,18 @@ namespace OpenRA.Mods.CA.UtilityCommands
 					throw new InvalidDataException("A diagnostic copy inherited access to the curated picker: " + fake);
 			if (handcrafted.Length != 3 || handcrafted.Select(m => m.Title).Distinct().Count() != 3)
 				throw new InvalidDataException("Expected exactly three distinct selectable handcrafted maps.");
-			Console.WriteLine("Development maps: preserved by UID, excluded from selection tabs, custom chooser and initial-map fallback.");
+			var urban = mod.MapCache.Where(Widgets.Logic.SkirmishSetupLogic.IsUrbanMap).ToArray();
+			if (urban.Count(m => m.Title == "[DEV] Soviet Winter City") != 1 ||
+				urban.Any(m => (bool)suitable.Invoke(mod.MapCache, new object[] { m })))
+				throw new InvalidDataException("Expected the urban sandbox and optional seeded cities, never a random Conquest default.");
+			foreach (var package in new[] { "urban-generated-8-00000001.oramap", "urban-generated-12-0000002a.oramap" })
+				if (mod.DefaultFileSystem.Exists("ca|maps/" + package) && !urban.Any(m => Path.GetFileName(m.PackageName) == package))
+					throw new InvalidDataException("Generated city is hidden or shadowed by an archived UID: " + package);
+			foreach (var map in urban.Where(m => m.Categories.Contains("Generated Urban")))
+				if (map.PlayerCount != 8 && map.PlayerCount != 12)
+					throw new InvalidDataException("Generated urban map has an invalid player capacity.");
+			Console.WriteLine($"Urban Maps: {urban.Length} selectable urban maps; the three-map handcrafted pool is unchanged.");
+			Console.WriteLine("Archived diagnostics: preserved by UID, excluded from selection tabs, custom chooser and initial-map fallback.");
 			var current = mod.MapCache.Single(m => m.Status == MapStatus.Available &&
 				m.Class == MapClassification.System && Path.GetFileName(m.PackageName) == mod.Manifest.ShellmapName);
 			var expected = current.Uid;

@@ -35,6 +35,10 @@ def source_reference(spec):
     if 'source_sha256' in spec and digest != spec['source_sha256']:
         raise ValueError(f"Source replaced: re-review cut {spec['id']}")
     sources = {spec['source']: digest}
+    if 'base_polygon' in spec:
+        base_mask = Image.new('L', source.size)
+        ImageDraw.Draw(base_mask).polygon([tuple(p) for p in spec['base_polygon']], fill=255)
+        source.putalpha(ImageChops.multiply(source.getchannel('A'), base_mask))
     for repair in spec.get('repairs', []):
         if not repair.get('reason'):
             raise ValueError('Every cut-and-paste repair needs an explanation')
@@ -48,10 +52,35 @@ def source_reference(spec):
         assert 0 <= x <= source.width-patch.width and 0 <= y <= source.height-patch.height
         # Binary coverage copies exact RGBA, including any source alpha, without blending.
         coverage = patch.getchannel('A').point(lambda a: 255 if a else 0)
+        if 'exterior_background' in repair:
+            # Remove only boundary-connected donor background BEFORE copying.
+            # Masking it after paste would punch transparent holes in the base.
+            colors = {tuple(c) for c in repair['exterior_background']}
+            candidates = {(px, py) for py in range(patch.height) for px in range(patch.width)
+                          if patch.getpixel((px, py))[:3] in colors}
+            queue = deque((px, py) for px, py in candidates
+                          if px in (0, patch.width - 1) or py in (0, patch.height - 1))
+            while queue:
+                point = queue.popleft()
+                if point not in candidates:
+                    continue
+                candidates.remove(point)
+                coverage.putpixel(point, 0)
+                px, py = point
+                queue.extend([(px-1, py), (px+1, py), (px, py-1), (px, py+1)])
+        if 'retain_rgb' in repair:
+            # Exact donor-palette selection can retain thin branches without
+            # also copying the road/sky between them. No colors are synthesized.
+            allowed = {tuple(rgb) for rgb in repair['retain_rgb']}
+            palette_mask = Image.new('L', patch.size)
+            palette_mask.putdata([255 if p[:3] in allowed else 0 for p in patch.getdata()])
+            coverage = ImageChops.multiply(coverage, palette_mask)
         if 'polygon' in repair:
             shape = Image.new('L', patch.size)
             ImageDraw.Draw(shape).polygon([tuple(p) for p in repair['polygon']], fill=255)
             coverage = ImageChops.multiply(coverage, shape)
+        if repair.get('preserve_alpha', False):
+            coverage = ImageChops.multiply(coverage, source.getchannel('A').crop((x, y, x + patch.width, y + patch.height)))
         source.paste(patch, (x, y), coverage)
     return source, sources
 
@@ -82,6 +111,10 @@ def extract(spec):
             x, y = point
             pixels[x, y] = (*pixels[x, y][:3], 0)
             queue.extend([(x-1,y),(x+1,y),(x,y-1),(x,y+1)])
+    if 'transparent_rgb' in spec:
+        # Explicit exact backdrop colors, including enclosed machinery/fence gaps.
+        removed = {tuple(rgb) for rgb in spec['transparent_rgb']}
+        masked.putdata([(*p[:3], 0) if p[:3] in removed else p for p in masked.getdata()])
     if 'retain_rgb' in spec:
         # Optional exact source-palette selection within the hand-bounded mask,
         # e.g. paint without its surrounding asphalt. This only removes alpha.
@@ -107,7 +140,12 @@ def prepare():
         cut.save(output)
         for name, digest in sources.items():
             assert hashlib.sha256((SOURCE / name).read_bytes()).hexdigest() == digest
-        records.append(dict(spec, source_sha256=sources[spec['source']], sources=sources,
+        metadata = dict(spec)
+        if 'source_corners' in spec.get('foundation', {}):
+            metadata['foundation'] = dict(spec['foundation'], coordinates='cutout-pixels',
+                review=spec['foundation'].get('notes', 'Source-space base review; hidden rear closure inferred.'),
+                corners=[[x-bounds[0], y-bounds[1]] for x, y in spec['foundation']['source_corners']])
+        records.append(dict(metadata, source_sha256=sources[spec['source']], sources=sources,
                             crop=list(bounds), ground_in_cutout=[spec['ground'][0]-bounds[0],
                                                                spec['ground'][1]-bounds[1]],
                             size=list(cut.size), output=output.relative_to(ROOT).as_posix(),

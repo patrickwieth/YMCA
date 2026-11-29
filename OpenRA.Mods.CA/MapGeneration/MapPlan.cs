@@ -64,6 +64,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 		readonly PlannedFeature[] features;
 		readonly sbyte[] homeOwners;
 
+		internal UrbanCityRuntime.Layout UrbanCity { get; set; }
 		public int Width { get; }
 		public int Height { get; }
 		public int Seed { get; internal set; }
@@ -101,7 +102,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 		{
 			var copy = new MapPlan(Width, Height)
 			{
-				Seed = Seed, GenerationAttempt = GenerationAttempt,
+				Seed = Seed, GenerationAttempt = GenerationAttempt, UrbanCity = UrbanCity,
 				SymmetrySlotCount = SymmetrySlotCount, RequireClosedPlateaus = RequireClosedPlateaus, PlayableInset = PlayableInset,
 				PreserveObjectiveTerrain = PreserveObjectiveTerrain,
 			};

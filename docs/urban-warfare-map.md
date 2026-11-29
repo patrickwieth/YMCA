@@ -1,10 +1,21 @@
 # Urban Warfare — map concept and asset plan
 
-Planning only. The user requested a dedicated map combining a city, adjacent
-villages and looser settlements at the outer edges. The artwork collection is now
-supplied in `mods/ca/bits/misc/buildings/`; initial visual categorization is recorded
-in `urban-art-inventory.md`. Cutouts/registration are pending; no urban map or new
-garrison gameplay is installed. Do not retrofit the accepted existing map presets.
+Design and development work in progress. The user requested a dedicated map
+combining a city, adjacent villages and looser settlements at the outer edges.
+Source inventory and extraction status are recorded in `urban-art-inventory.md`.
+The native sandbox is selectable as `[DEV] Soviet Winter City` via
+Singleplayer → Skirmish → Tactical → Urban Maps (requires rebuilt menu code)
+(`maps/soviet-winter-city-dev.oramap`), with independent actors, provisional collision
+and manually controllable tank/infantry. A hidden diagnostic sibling at
+`development-maps/urban-river-lab.oramap` verifies automatic river traversal.
+Bank and oil objectives now have a native-tested occupation/income/interior-combat
+prototype with live selection information and evacuation controls; see
+`urban-garrisons.md`. The public bank starts with two enemy defenders.
+The reference layout remains static, but a separate **seeded CLI generator for
+8/12-player native maps** now exists; see `seeded-urban-generation.md`. These maps
+are also available in Urban Maps, with bases, equal starting resource patches and
+locked opposite-bank teams. In-game seed controls, ordinary village-house gameplay,
+neighborhood income and final balance remain unfinished. Do not retrofit the accepted existing map presets.
 
 ## Winter setting and supplied menu preview
 
@@ -20,23 +31,58 @@ frozen ruin-floor sheets, not established as suitable natural snow ground. A
 **source-preserving color-shift derivative of sand** is explicitly suggested by the
 user and has now been tested separately for terrain only in
 `art-source/urban-warfare/road-core/snow-from-sand.png`. Texture detail and alpha are
-preserved. It is not installed in a runtime tileset; the building/vehicle
-cut-and-paste-only restriction still applies.
+preserved. It is now registered as native template 4500 for generated cities;
+the runtime copy adds frame metadata without changing pixels. Building/vehicle
+source preservation still applies, with the user's newly authorized building mirrors.
 
 Supplied preview: `E:/SharedShitzens/src/openRA/retrodiffusion/Map Preview/`
 `game_map_like_treasu...-690451201-0.png` (256x256, “The City Search”). Byte-identical
 copy: `art-source/urban-warfare/sources/map-preview.png`, SHA256
 `ed8e29d4e22588d6f918623fc388078ae6b465ea3ba072e39be950d68c522c8f`.
-Reserved as menu-preview source, not yet registered in the chooser. The illustrated
-river/roads are not authoritative map geometry: the agreed urban river crossings,
-outer starts and absence of edge crossings take precedence.
+The unchanged copy at `mods/ca/bits/misc/map preview/Urban Warfare.png` is reserved
+for **map-type selection only**, following the user's correction. It is now bound
+to the regular Urban preset card. It is no longer used as a map's lobby thumbnail: generated
+cities now show their actual layout and spawn overlays. The reference image's
+river/roads are not authoritative geometry.
+
+## Soviet urban identity and capturable oil objectives
+
+User follow-up: build toward a varied, run-down Soviet city that gradually gives
+way to villages at the outer edges. Prefer weathered brick/plaster apartment
+blocks, modest shops, workshops, warehouses and small industrial districts;
+variation must come from supplied independent assets and deliberate placement,
+not repeated intact source scenes. Run-down does not mean every building is a ruin.
+
+Confirmed objective direction: capturable oil derricks within the city, potentially
+set into small coherent industrial compounds. User clarification: both oil derricks
+and refineries are captured by stationing infantry inside. Occupants **cannot fire
+out**: these are economic occupation targets, not firing garrisons. Do not use the
+usual permanent engineer-capture behavior for these urban variants. Behavior after
+the last occupant leaves is now confirmed: return to Neutral and stop income.
+Interior combat initially applies only to income buildings; see `urban-garrisons.md`
+for the four-second combat exchange direction and unresolved arithmetic. Capacity,
+eligible infantry, income and distribution between river banks remain to be specified
+and balanced. Preserve the existing small
+Tiberium deposits per outer player start and the urban-only river crossings.
+Do not infer that larger artwork automatically grants more income.
+
+Additional source-art direction: different-looking and differently sized oil
+installations. A refinery is now also requested as an infantry-occupied capture
+objective; its exact economic effect remains unspecified. Prefer separate derricks/pumpjacks, tanks, pump houses, refinery units,
+pipes and fences so compounds remain configurable and navigable. Decide which
+pieces are capturable actors versus decoration before runtime registration. Keep
+capture access and vehicle routes clear; no automatic explosive behavior for tanks.
 
 ## Spatial concept
 
 Use connected districts, not an arbitrary scatter of civilian buildings:
 
-- **City:** dense blocks, multi-storey buildings, shops/workshops, courtyards, a few
-  squares and parking areas. Several broad through-streets plus secondary routes.
+- **City:** compact multi-building blocks, multi-storey buildings, shops/workshops,
+  small courtyards, a few squares and parking areas. User explicitly rejects large
+  empty lots around single city buildings: place buildings close to sidewalks with
+  narrow gaps, while keeping main vehicle corridors usable. Several broad
+  through-streets plus narrower secondary routes. The user accepted the native
+  building size comparison; increase placement density, not blanket sprite scaling.
 - **Adjacent villages:** recognizable small centers with lower buildings, a local
   crossroads or square, houses, barns/yards and gardens. Separate clusters linked
   to the city, rather than a continuous wall of buildings.
@@ -50,10 +96,13 @@ population or an economy mechanic. Each district has a coherent density profile
 controlling building spacing, building types, street pattern, courtyard/open-space
 share and parked-vehicle density. Density must not override navigability.
 
-Recommendation, not a settled generator specification: establish one deliberate
-reference layout and test its urban mechanics first. A procedural Urban Warfare
-preset can reuse the same asset catalog/district rules later if desired. Player
-count, final dimensions and handcrafted-versus-generated delivery are not yet fixed.
+The user explicitly requires **seeded, randomly generated cities following district
+patterns**, not the fixed reference composition as the final product. The current
+static layout is only an art/mechanics fixture. The requested generator must vary
+road/block arrangements and district contents while preserving density, vehicle
+routes, internal river crossings and village transitions. The first CLI implementation now supports 8 and 12 players with varied blocks,
+coherent industrial districts and village setbacks. Runtime wizard/recipe integration
+and further organic topology remain open; see `seeded-urban-generation.md`.
 
 ## River and team separation — confirmed user requirements
 
@@ -105,9 +154,10 @@ count, final dimensions and handcrafted-versus-generated delivery are not yet fi
 - City: apartment blocks, corner buildings, shops, offices, workshops/warehouses.
 - Villages: low houses, a few local landmarks, farm/outbuilding variants.
 - Settlements: detached houses, small garages/sheds and light commercial buildings.
-- Enough silhouette/roof/material variety to avoid obvious repetition. Do not
-  synthesize missing facades by arbitrary mirrored lighting or rescale supplied
-  buildings silently to manufacture variants.
+- Enough silhouette/roof/material variety to avoid obvious repetition. The user
+  now explicitly permits horizontal building reflections; preserve native size and
+  originals and reflect the ground geometry as well. Do not synthesize new facades,
+  repaint lighting or silently rescale buildings to manufacture variants.
 
 ### Roads and ground
 

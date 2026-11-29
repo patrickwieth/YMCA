@@ -94,7 +94,7 @@ namespace OpenRA.Mods.CA
 			if (server.Type == ServerType.Local && soak != null && soak.BotCount > 0)
 			{
 				var controller = server.LobbyInfo.Clients.First(c => c.IsAdmin);
-				if (soak.BotCount > 15 || !server.Map.PlayerActorInfo.TraitInfos<IBotInfo>().Any(b => b.Type == "normal"))
+				if (soak.BotCount > 16 || !server.Map.PlayerActorInfo.TraitInfos<IBotInfo>().Any(b => b.Type == "normal"))
 					throw new InvalidOperationException("Invalid diagnostic bot configuration.");
 				server.LobbyInfo.GlobalSettings.RandomSeed = 43;
 				server.InterpretCommand("spectate", connection);

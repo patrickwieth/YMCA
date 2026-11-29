@@ -1,0 +1,15 @@
+--- a/engine/OpenRA.Mods.AS/Activities/UnloadGarrison.cs
++++ b/engine/OpenRA.Mods.AS/Activities/UnloadGarrison.cs
+@@ -106,8 +106,11 @@
+ 				var pos = actor.Trait<IPositionable>();
+ 
+ 				var exitSubCell = ChooseExitSubCell(actor);
++				// Transient blockers can fill every adjacent subcell after CanUnload.
++				// Keep the passenger inside and retry; the building cell is not a
++				// valid fallback and can discard/strand the passenger on unload.
+ 				if (exitSubCell == null)
+-					exitSubCell = (self.Location, pos.GetAvailableSubCell(self.Location));
++					return false;
+ 
+ 				garrison.Unload(self);
+ 				self.World.AddFrameEndTask(w =>

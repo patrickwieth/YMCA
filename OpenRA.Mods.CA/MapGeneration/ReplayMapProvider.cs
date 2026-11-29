@@ -14,7 +14,10 @@ namespace OpenRA.Mods.CA.MapGeneration
 	public sealed class ReplayMapProvider : IReplayMapProvider
 	{
 		const long MaxExpandedBytes = 64 * 1024 * 1024;
-		const int MaxEntries = 256;
+		// Native 16-player Urban archives currently have 333 entries (about
+		// 9 MiB expanded). Keep a finite entry cap without rejecting valid maps;
+		// the independent 64 MiB expanded-byte and path/UID checks remain intact.
+		const int MaxEntries = 1024;
 
 		public byte[] Capture(ModData mod, string mapUid)
 		{

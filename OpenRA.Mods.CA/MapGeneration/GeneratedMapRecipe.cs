@@ -8,7 +8,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 	{
 		public const string Capability = "ymca-map-generator";
 		public const string Selection = "ymca-generated-map";
-		public const string Version = "1";
+		public const string Version = "2";
 		public const string Command = "generate_map ";
 
 		public static void Validate(MapGenerationOptions o)

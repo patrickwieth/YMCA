@@ -108,6 +108,26 @@ class UrbanSourceCutsTests(unittest.TestCase):
                     y = round(96 + dy*step/64)
                     self.assertEqual(canvas.getpixel((x,y)),255,(bit,step,side))
 
+    def test_reconstructed_fountains_and_new_winter_bench(self):
+        cuts = ROOT/'art-source/urban-warfare/cutouts'
+        for name in ['urban-court-small-fountain-round', 'urban-court-small-fountain-tiered', 'urban-court-small-winter-seat',
+                     'urban-court-small-picnic', 'urban-court-small-winter-shrubs']:
+            with self.subTest(asset=name):
+                im = Image.open(cuts/(name+'.png')).convert('RGBA')
+                tall = name.endswith('winter-seat')
+                self.assertEqual(im.size, (128,94 if tall else 64))
+                center_y = 62 if tall else 32
+                for y in range(im.height):
+                    for x in range(im.width):
+                        if abs((x+.5-64)/64) + abs((y+.5-center_y)/32) < .95:
+                            self.assertEqual(im.getpixel((x,y))[3],255, 'Donor background must not punch holes in restored ground')
+                self.assertEqual(im.getpixel((0,0))[3],0)
+                if tall:
+                    self.assertEqual(im.getpixel((42,14))[3],255, 'Do not crop the tree to the ground tile')
+                    for y in range(32):
+                        for x in range(90,128):
+                            self.assertEqual(im.getpixel((x,y))[3],0, 'All four white-background variants must be removed before copying')
+
     def test_preview_source_copy(self):
         preview = ROOT / 'art-source/urban-warfare/sources/map-preview.png'
         self.assertEqual(hashlib.sha256(preview.read_bytes()).hexdigest(),

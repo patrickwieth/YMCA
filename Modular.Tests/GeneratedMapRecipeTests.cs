@@ -28,6 +28,25 @@ namespace Modular.Tests
 		}
 
 		[Test]
+		public void UrbanRoundTripsEveryPlayerCountWithAutomaticDimensions()
+		{
+			Assert.That((int)MapGenerationPreset.Migration, Is.EqualTo(8), "Existing serialized presets must not shift");
+			for (var players = 2; players <= 16; players++)
+			{
+				var logical = MapGenerationOptions.UrbanLogicalSize(players);
+				var options = new MapGenerationOptions { Preset = MapGenerationPreset.Urban, Players = players, Width = logical + 8, Height = logical * 2 + 16, Seed = int.MinValue };
+				var text = GeneratedMapRecipe.Encode(options);
+				var restored = GeneratedMapRecipe.Decode(text);
+				Assert.That(restored.Players, Is.EqualTo(players));
+				Assert.That(GeneratedMapRecipe.Encode(restored), Is.EqualTo(text));
+				options.Mode = GeneratedMapMode.Strategic;
+				Assert.Throws<ArgumentException>(() => GeneratedMapRecipe.Validate(options));
+				options.Mode = GeneratedMapMode.Tactical; options.Width++;
+				Assert.Throws<ArgumentException>(() => GeneratedMapRecipe.Validate(options));
+			}
+		}
+
+		[Test]
 		public void RoundTripsAllCustomSettings()
 		{
 			foreach (var topology in Enum.GetValues<CustomTopology>())

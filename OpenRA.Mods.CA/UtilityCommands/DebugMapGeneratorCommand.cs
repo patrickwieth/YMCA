@@ -16,7 +16,7 @@ namespace OpenRA.Mods.CA.UtilityCommands
 			return args.Length >= 2;
 		}
 
-		[Desc("OUTPUT-DIRECTORY [mode=tactical|operational|strategic] [preset=mountain-valleys|two-sides|hill-fortress|battle-nexus|plains|water-basins|continents|archipelago|migration] [seed=N] [size=auto|128x128] " +
+		[Desc("OUTPUT-DIRECTORY [mode=tactical|operational|strategic] [preset=mountain-valleys|two-sides|hill-fortress|battle-nexus|plains|water-basins|continents|archipelago|migration|urban] [seed=N] [size=auto|128x128] " +
 			"[players=8] [teams=2] [expansions=1] [resources=none|glitter|patches] " +
 			"[finite=true|false] [tech=none|sparse|dense] [final-only=true|false] [validate-only=true|false] [export-map=true|false]",
 			"Generate planning masks and debug PNGs without creating an OpenRA map.")]
@@ -173,6 +173,13 @@ namespace OpenRA.Mods.CA.UtilityCommands
 
 		static void SetAutomaticSize(MapGenerationOptions options)
 		{
+			if (options.Preset == MapGenerationPreset.Urban)
+			{
+				var logical = MapGenerationOptions.UrbanLogicalSize(options.Players);
+				options.Width = logical + 8;
+				options.Height = logical * 2 + 16;
+				return;
+			}
 			var size = options.Players switch
 			{
 				2 => 80,

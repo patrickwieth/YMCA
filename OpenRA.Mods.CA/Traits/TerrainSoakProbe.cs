@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common.Traits;
@@ -15,6 +16,11 @@ namespace OpenRA.Mods.CA.Traits
 		public readonly string ResultPath = "";
 		public readonly int DurationTicks = 15000;
 		public readonly int BotCount = 0;
+		// Diagnostic-only graceful shutdown lets the replay recorder write its footer.
+		public readonly bool ExitAfterComplete = false;
+		// Urban maps occupy a canonical square inside staggered native bounds.
+		// A fixed whole-city view avoids measuring mostly void at boundary sectors.
+		public readonly int UrbanOverviewSize = 0;
 		public override object Create(ActorInitializer init) => new TerrainSoakProbe(this);
 	}
 
@@ -24,9 +30,10 @@ namespace OpenRA.Mods.CA.Traits
 		readonly Stopwatch elapsed = new Stopwatch();
 		readonly List<double> frames = new List<double>(4096);
 		WorldRenderer renderer;
-		long lastFrame;
+		long lastFrame, exitAtMilliseconds;
 		int started, samples, droppedSamples, focusedFrames;
 		bool complete;
+		DateTime screenshotRequested;
 
 		public TerrainSoakProbe(TerrainSoakProbeInfo info) { this.info = info; }
 		void IPostWorldLoaded.PostWorldLoaded(World world, WorldRenderer wr)
@@ -39,13 +46,25 @@ namespace OpenRA.Mods.CA.Traits
 			renderer = wr;
 			started = world.WorldTick;
 			elapsed.Start();
+			if (world.IsReplay) world.ReplayTimestep = 5;
+			PlateauMovementProbe.WriteResult(info.ResultPath, $"SOAK MODE replay={world.IsReplay} map={world.Map.Uid}");
 			PlateauMovementProbe.WriteResult(info.ResultPath, $"SOAK START bots={info.BotCount}; wall-clock world-render frame cadence, not GPU timer; no balance certification.");
 			PlateauMovementProbe.WriteResult(info.ResultPath, $"SOAK CONFIG resolution={Game.Renderer.Resolution} scale={Game.Renderer.WindowScale} vsync={Game.Settings.Graphics.VSync} cap={Game.Settings.Graphics.CapFramerate} maxfps={Game.Settings.Graphics.MaxFramerate} gamefpscap={Game.Settings.Graphics.CapFramerateToGameFps}.");
 		}
 
 		void IRenderAboveWorld.RenderAboveWorld(Actor self, WorldRenderer wr)
 		{
-			if (complete || !elapsed.IsRunning) return;
+			if (complete)
+			{
+				// Render ticks continue at replay EOF, unlike simulation ticks.
+				if (info.ExitAfterComplete && elapsed.ElapsedMilliseconds >= exitAtMilliseconds)
+				{
+					exitAtMilliseconds = elapsed.ElapsedMilliseconds + 250;
+					if (ScreenshotReady()) Game.Exit();
+				}
+				return;
+			}
+			if (!elapsed.IsRunning) return;
 			var now = Stopwatch.GetTimestamp();
 			if (lastFrame != 0)
 			{
@@ -59,10 +78,40 @@ namespace OpenRA.Mods.CA.Traits
 			lastFrame = now;
 		}
 
+		bool ScreenshotReady()
+		{
+			// SaveScreenshot encodes on a background thread. A fixed sleep can
+			// truncate the PNG when the process exits, so wait for its actual IEND.
+			var directory = Path.Combine(Platform.SupportDir, "Screenshots");
+			if (!Directory.Exists(directory)) return false;
+			foreach (var path in Directory.EnumerateFiles(directory, "*.png", SearchOption.AllDirectories))
+			{
+				if (File.GetLastWriteTimeUtc(path) < screenshotRequested) continue;
+				try
+				{
+					using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+					if (stream.Length < 8) continue;
+					stream.Seek(-8, SeekOrigin.End);
+					var end = new byte[8];
+					if (stream.Read(end, 0, end.Length) == 8 && end.SequenceEqual(new byte[] { 73, 69, 78, 68, 174, 66, 96, 130 })) return true;
+				}
+				catch (IOException) { }
+			}
+			return false;
+		}
+
 		void ITick.Tick(Actor self)
 		{
 			if (complete || renderer == null) return;
 			var ticks = self.World.WorldTick - started;
+			// Pin during the diagnostic, not just at sample boundaries: a mouse
+			// left at a window edge otherwise scrolls into void between samples.
+			if (info.UrbanOverviewSize > 0)
+			{
+				renderer.Viewport.UnlockMinimumZoom(.1f);
+				renderer.Viewport.AdjustZoom((float)Math.Log(.2 / renderer.Viewport.Zoom));
+				renderer.Viewport.Center(self.World.Map.CenterOfCell(new CPos(info.UrbanOverviewSize + 8, 0)));
+			}
 			if (ticks == 10)
 			{
 				// LocalPlayer is assigned after PostWorldLoaded. Never silently skip this
@@ -81,6 +130,10 @@ namespace OpenRA.Mods.CA.Traits
 					player.Shroud.ExploreAll();
 					PlateauMovementProbe.WriteResult(info.ResultPath, "SOAK EXPLORED " + player.InternalName);
 				}
+				if (info.UrbanOverviewSize > 0)
+				{
+					PlateauMovementProbe.WriteResult(info.ResultPath, "SOAK CAMERA fixed whole-city overview, zoom=0.2.");
+				}
 			}
 			if (ticks == 0 || ticks % 500 != 0) return;
 			var sorted = frames.OrderBy(v => v).ToArray();
@@ -97,7 +150,7 @@ namespace OpenRA.Mods.CA.Traits
 			foreach (var bot in bots)
 			{
 				var stats = bot.PlayerActor.Trait<PlayerStatistics>();
-				PlateauMovementProbe.WriteResult(info.ResultPath, $"SOAK BOT {bot.InternalName} faction={bot.Faction.InternalName} earned={bot.PlayerActor.Trait<PlayerResources>().Earned} unitKills={stats.UnitsKilled} unitLosses={stats.UnitsDead} buildingKills={stats.BuildingsKilled} buildingLosses={stats.BuildingsDead} state={bot.WinState}");
+				PlateauMovementProbe.WriteResult(info.ResultPath, $"SOAK BOT {bot.InternalName} faction={bot.Faction.InternalName} earned={bot.PlayerActor.Trait<PlayerResources>().Earned} unitKills={stats.UnitsKilled} unitLosses={stats.UnitsDead} buildingKills={stats.BuildingsKilled} buildingLosses={stats.BuildingsDead} state={bot.WinState} houses={self.World.ActorsWithTrait<OpenRA.Mods.AS.Traits.Garrisonable>().Count(a => a.Actor.Owner == bot && a.Trait.GarrisonerCount > 0)} objectives={self.World.ActorsWithTrait<UrbanIncomeBuilding>().Count(a => a.Actor.Owner == bot && a.Trait.Count(bot) > 0)}");
 			}
 			if (ticks >= info.DurationTicks)
 			{
@@ -106,7 +159,9 @@ namespace OpenRA.Mods.CA.Traits
 					bots.Sum(p => p.PlayerActor.Trait<PlayerStatistics>().UnitsKilled) < 10))
 					throw new InvalidOperationException("Bot soak did not demonstrate harvesting and actual combat.");
 				complete = true;
+				exitAtMilliseconds = elapsed.ElapsedMilliseconds + 1500;
 				PlateauMovementProbe.WriteResult(info.ResultPath, $"SOAK COMPLETE ticks={ticks} samples={samples}; inspect measurements before acceptance.");
+				screenshotRequested = DateTime.UtcNow;
 				Game.TakeScreenshot();
 				return;
 			}
@@ -117,9 +172,9 @@ namespace OpenRA.Mods.CA.Traits
 			var u = map.Bounds.Left + (sector % 3 * 2 + 1) * map.Bounds.Width / 6;
 			var v = map.Bounds.Top + (sector / 3 * 2 + 1) * map.Bounds.Height / 6;
 			renderer.Viewport.UnlockMinimumZoom(.1f);
-			var zoom = new[] { .25f, .5f, 1f }[samples / 9 % 3];
+			var zoom = info.UrbanOverviewSize > 0 ? .2f : new[] { .25f, .5f, 1f }[samples / 9 % 3];
 			renderer.Viewport.AdjustZoom((float)Math.Log(zoom / renderer.Viewport.Zoom));
-			var cell = new MPos(u, v).ToCPos(map);
+			var cell = info.UrbanOverviewSize > 0 ? new CPos(info.UrbanOverviewSize + 8, 0) : new MPos(u, v).ToCPos(map);
 			if (!map.Contains(cell) || self.World.ShroudObscures(cell))
 				throw new InvalidOperationException("Soak camera sector is unexplored.");
 			renderer.Viewport.Center(map.CenterOfCell(cell));

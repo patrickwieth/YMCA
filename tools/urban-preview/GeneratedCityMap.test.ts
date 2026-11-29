@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import sharp from 'sharp';
+import { unzipSync } from 'fflate';
+import { waterAt, urbanRiverReach, cityPoint, type CityPlan } from './CityGenerator.js';
+import { groundLayerDepth } from './UrbanGroundGeometry.js';
+import { withSpriteMetadata } from './SpriteMetadata.js';
+const root = new URL('../../', import.meta.url);
+const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
+  test(`native generated ${players}P package: slots, true water, resources and public isolation`, async () => {
+    const files = unzipSync(await readFile(new URL(`mods/ca/maps/urban-generated-${players}-${seedHex}.oramap`, root)));
+    const plan: CityPlan = JSON.parse(decode(files['urban-plan.json']));
+    const yaml = decode(files['map.yaml']), rules = decode(files['urban-rules.yaml']);
+    const preview = await sharp(files['map.png']).metadata();
+    assert.deepEqual([preview.width, preview.height], [2 * (plan.size + 4) - 1, plan.size * 2 + 12], 'Minimap must match playable isometric bounds for spawn overlays');
+    assert.notDeepEqual(files['map.png'], new Uint8Array(await readFile(new URL('mods/ca/bits/misc/map preview/Urban Warfare.png', root))), 'Map-type artwork is not the actual map preview');
+    assert.equal((yaml.match(/Playable: True/g) ?? []).length, players);
+    assert.equal((yaml.match(/LockTeam: True/g) ?? []).length, players);
+    assert.equal((yaml.match(/LockSpawn: True/g) ?? []).length, players);
+    assert(!yaml.includes('Owner: Multi'), 'Closed slots must not receive preplaced armies');
+    assert(!rules.includes('PlateauMovementProbe:'));
+    assert(!rules.includes('TerrainSoakProbe:'));
+    assert(!rules.includes('TerrainNetworkProbe:'));
+    assert(rules.includes('UrbanSaveMapRetention:'));
+    assert(!rules.includes('ExitAfterComplete:'));
+    assert(!rules.includes('CorridorCells:'));
+    assert(!files['urban-access-probes.json']);
+    assert(!yaml.includes('urban.generated.alley-probe.'), 'Alley movement fixtures must never enter public play');
+    assert(rules.includes('ScreenshotTicks: 0'));
+    assert(rules.includes('LoadGarrisonerBotModuleCA@URBAN:'));
+    assert(rules.includes('UseUrbanIncomeBuildings: true'));
+    assert(rules.includes('OwnerChangedAffectsGarrisoners: false'));
+    const buildingRules = rules.match(/^URBAN\.GENERATED\.OBJECT\.\d+:\n(?:\t[^\n]*\n)*/gm) ?? [];
+    let houses = 0;
+    for (const block of buildingRules) {
+      if (block.includes('UrbanIncomeBuilding:')) {
+        assert(!block.includes('Inherits@URBAN-GARRISON:'), 'Income interiors must never fire outward');
+      } else if (block.includes('UrbanBuildingDetails:') && !block.includes('Kind: Feuerwehrdepot') && !block.includes('Kind: Polizeistation')) {
+        assert(block.includes('Inherits@URBAN-GARRISON:'));
+        houses++;
+      }
+    }
+    assert(houses > 20);
+    assert(rules.includes('BaseActor: mcv.soviet'));
+    assert.equal(plan.services.filter(site => site.role === 'fire').length, players === 8 ? 1 : 2);
+    assert(rules.includes('Kind: Feuerwehrdepot'));
+    assert.equal(plan.services.filter(site => site.role === 'police').length, players === 8 ? 1 : 2);
+    assert.deepEqual(plan.missingServiceArt, []);
+    assert(rules.includes('Kind: Polizeistation'));
+    assert(!yaml.includes('urban.generated.service-probe.'), 'Vehicle access probes must stay in the hidden diagnostic package');
+    const bin = Buffer.from(files['map.bin']);
+    const width = bin.readUInt16LE(1), height = bin.readUInt16LE(3), count = width * height;
+    const floorSequences = [...decode(files['urban-sequences.yaml']).matchAll(/^urban\.generated\.floor\.\d+:\n((?:\t.*\n)+)/gm)];
+    assert(floorSequences.length > 0);
+    for (const [, sequence] of floorSequences)
+      assert.equal(Number(sequence.match(/ZOffset: (-?\d+)/)?.[1]), groundLayerDepth(width, height), 'Water/ground chunks must never occlude quay faces');
+    const [riverLeft, riverRight] = urbanRiverReach(plan);
+    assert.equal((yaml.match(/: urban\.generated\.quay\./g) ?? []).length, ((riverRight - riverLeft) * 2 - plan.crossings.length * 2) * 2, 'Both city banks must be edged, interrupted only at bridge mouths');
+    for (let mu = 0; mu < width; mu++) for (let mv = 0; mv < height; mv++) {
+      const [u, v] = cityPoint(plan, Math.ceil(mv / 2) + mu - (plan.size / 2 + 8), Math.floor(mv / 2) - mu + plan.size / 2);
+      assert.equal(bin.readUInt16LE(17 + (mu * height + mv) * 3) === 4501, waterAt(plan, u, v), 'Actual native water must follow the curved river, including beyond the city');
+    }
+    let resources = 0;
+    for (let i = 0; i < count; i++) if (bin[17 + count * 4 + i * 2]) resources++;
+    assert.equal(resources, players * 25);
+    for (const u of plan.crossings) for (let v = plan.river - 1; v <= plan.river + 1; v++) {
+      const [x, y] = cityPoint(plan, u, v);
+      const cx = x + plan.size / 2 + 8, cy = y - plan.size / 2;
+      const index = Math.floor((cx - cy) / 2) * height + cx + cy;
+      assert.equal(bin.readUInt16LE(17 + index * 3), 4501);
+    }
+    const bridgeCut = await readFile(new URL('art-source/urban-warfare/cutouts/urban-stone-road-bridge.png', root));
+    assert.deepEqual(await sharp(files['urban/bridge.png']).ensureAlpha().raw().toBuffer(), await (plan.reflected ? sharp(bridgeCut).flop() : sharp(bridgeCut)).ensureAlpha().raw().toBuffer());
+    assert(rules.includes(`Dimensions: ${plan.reflected ? '3,1' : '1,3'}\n\t\tFootprint: ${plan.reflected ? '===' : '= = ='}`));
+    assert(yaml.startsWith(`# Urban recipe fingerprint: ${createHash('sha256').update(files['urban-provenance.json']).digest('hex')}\n`), 'Art/code changes must participate in the engine UID, not only JSON metadata');
+    const provenance = JSON.parse(decode(files['urban-provenance.json']));
+    for (const [path, expected] of Object.entries(provenance.sources)) {
+      assert.equal(createHash('sha256').update(await readFile(new URL(path, root))).digest('hex'), expected, `Changed dependency: ${path}`);
+    }
+    const catalog = JSON.parse(await readFile(new URL('art-source/urban-warfare/cutout-catalog.json', root), 'utf8'));
+    const variants = new Map<string, typeof plan.objects[number]>();
+    for (const object of plan.objects) variants.set(`${object.asset}:${object.mirrored}:${object.width}:${object.height}`, object);
+    let i = 0;
+    for (const object of variants.values()) {
+      const cut = catalog.find((a: { id: string }) => a.id === object.asset);
+      const original = await readFile(new URL(cut.output, root));
+      const mirrored = object.mirrored !== (plan.reflected && (!!object.entrance || cut.category.startsWith('courtyard') || cut.category === 'river-prop'));
+      const expected = await (mirrored ? sharp(original).flop() : sharp(original)).ensureAlpha().raw().toBuffer();
+      const actual = await sharp(files[`urban/urban.generated.object.${i++}.png`]).ensureAlpha().raw().toBuffer();
+      assert.deepEqual(actual, expected, `${object.asset}: native pixels must survive reflection exactly`);
+      if (object.waterDecoration) {
+        const block = rules.split(`URBAN.GENERATED.OBJECT.${i - 1}:\n`)[1]?.split(/^\S/m)[0];
+        assert(block?.includes('OccupiesSpace: false'));
+        assert(!block?.includes('Building:') && !block?.includes('Health:'), 'Decorative boats must not become naval blockers or objectives');
+      }
+    }
+  });
+}
+test('urban water has an exact native tile footprint without changing source colors or shared water', async () => {
+  const original = await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/water_marker_v01.png', root))).ensureAlpha().raw().toBuffer();
+  const prepared = await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/urban_water_base.png', root))).ensureAlpha().raw().toBuffer();
+  let removed = 0, retained = 0;
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const i = (y * 128 + x) * 4;
+    assert.deepEqual(prepared.subarray(i, i + 3), original.subarray(i, i + 3));
+    if (Math.abs((x + .5 - 64) / 64) + Math.abs((y + .5 - 32) / 32) >= 1) {
+      assert.equal(prepared[i + 3], 0);
+      if (original[i + 3]) removed++;
+    } else {
+      assert.equal(prepared[i + 3], original[i + 3]);
+      if (prepared[i + 3]) retained++;
+    }
+  }
+  assert.equal(removed, 314, 'Reviewed original marker overhang must stay detectable');
+  assert(retained > 3900);
+  const terrain = await readFile(new URL('mods/ca/tilesets/rubberduck-temperate.yaml', root), 'utf8');
+  assert.match(terrain, /Template@4501:[\s\S]*?Images: bits\/terrain\/rubberduck\/urban_water_base\.png[\s\S]*?0: Water/);
+  assert.match(terrain, /Template@1050:[\s\S]*?Images: bits\/terrain\/rubberduck\/water_marker_v01\.png/);
+});
+
+test('snow metadata preserves image data and can be applied idempotently', async () => {
+  const source = await readFile(new URL('art-source/urban-warfare/road-core/snow-from-sand.png', root));
+  const prepared = withSpriteMetadata(source, { FrameSize: '128,64', FrameAmount: '16' });
+  assert.deepEqual(withSpriteMetadata(prepared, { FrameSize: '128,64', FrameAmount: '16' }), prepared);
+  assert.deepEqual(await sharp(prepared).raw().toBuffer(), await sharp(source).raw().toBuffer());
+  assert(prepared.includes(Buffer.from('FrameSize\0' + '128,64')));
+  assert.deepEqual(await readFile(new URL('mods/ca/bits/terrain/rubberduck/urban_snow_base.png', root)), prepared);
+});

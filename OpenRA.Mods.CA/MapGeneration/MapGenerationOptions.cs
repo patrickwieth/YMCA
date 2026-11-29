@@ -42,6 +42,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 		Continents,
 		Archipelago,
 		Migration,
+		Urban,
 	}
 
 	static class MapGenerationPresetNames
@@ -85,13 +86,18 @@ namespace OpenRA.Mods.CA.MapGeneration
 		public bool MountainLines { get; set; }
 		public bool WaterPatches { get; set; }
 
+		public static int UrbanLogicalSize(int players) => 56 + Math.Max(0, (int)Math.Ceiling((players - 4) / 2.0)) * 8;
+
 		public void Validate()
 		{
+			if (Preset == MapGenerationPreset.Urban && (Mode != GeneratedMapMode.Tactical || Custom != null ||
+				Players < 2 || Players > 16 || Width != UrbanLogicalSize(Players) + 8 || Height != UrbanLogicalSize(Players) * 2 + 16))
+				throw new ArgumentException("Urban requires Tactical mode, 2–16 players and automatic dimensions.");
 			if (Custom != null && (Custom.BasePreset != Preset || !Custom.Compatible(Mode)))
 				throw new ArgumentException("The custom topology is incompatible with the selected mode or generator.");
 			if (Width < 64 || Height < 64)
 				throw new ArgumentException("Map dimensions must be at least 64 cells.");
-			if ((Players < 2 || Players > 12) && Players != 16)
+			if (Preset != MapGenerationPreset.Urban && (Players < 2 || Players > 12) && Players != 16)
 				throw new ArgumentException("Players must be between 2 and 12, or exactly 16.");
 			if (ExpansionsPerPlayer < 0 || ExpansionsPerPlayer > 2)
 				throw new ArgumentException("Expansions per player must be between 0 and 2.");
