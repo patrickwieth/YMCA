@@ -27,23 +27,25 @@ jobs:
             if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
             unset TLS_SUDO_PASSWORD
             root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
-            root openssl x509 -in /etc/letsencrypt/live/tournament.crowdcontrol.network/fullchain.pem -noout -subject -issuer -dates -serial
-            root certbot --version
-            root docker exec herd nginx -t
-            root docker inspect --format '{{.Name}} {{.State.StartedAt}}' herd ymca-tournament-bot
-            root docker inspect --format '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}' herd
-            root systemctl list-timers --all --no-pager | grep -i certbot || true
-            root systemctl is-enabled certbot.timer || true
             root python3 - <<'PY'
-            import pathlib
-            p=pathlib.Path('/etc/letsencrypt/renewal/tournament.crowdcontrol.network.conf')
-            for line in p.read_text().splitlines():
-                key=line.split('=',1)[0].strip()
-                if key in ('authenticator','installer','webroot_path','server'):
-                    print(line)
-                elif key in ('pre_hook','post_hook','renew_hook','deploy_hook'):
-                    print(key+' is configured (contents withheld)')
-            for kind in ('deploy','pre','post'):
-                d=pathlib.Path('/etc/letsencrypt/renewal-hooks')/kind
-                print('HOOK_FILES',kind,sorted(p.name for p in d.iterdir()) if d.exists() else [])
+            import pathlib,subprocess,json
+            def run(*args):
+                p=subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+                print(p.stdout)
+            run('systemctl','list-timers','certbot.timer','--all','--no-pager')
+            run('systemctl','is-active','certbot.timer')
+            data=json.loads(subprocess.check_output(['docker','inspect','herd'],text=True))[0]
+            for m in data['Mounts']:
+                if m['Destination'] in ['/files','/etc/nginx/conf.d/tournament.conf'] or 'tournament.crowdcontrol.network' in m['Destination']:
+                    print('MOUNT',m['Source'],m['Destination'],'writable=',m['RW'])
+                if m['Destination']=='/etc/nginx/conf.d/tournament.conf':
+                    text=pathlib.Path(m['Source']).read_text()
+                    for line in text.splitlines():
+                        s=line.strip()
+                        if s.startswith(('listen ','server_name ','location ','root ','return ','ssl_certificate','try_files ','server {','}')):
+                            print('NGINX',s)
+            logs=subprocess.run(['journalctl','-u','certbot.service','--since','2026-11-20','--no-pager','-n','120'],text=True,stdout=subprocess.PIPE).stdout
+            for line in logs.splitlines():
+                if any(x in line for x in ['Could not bind','already in use','Failed to renew','renewal failures','failed to renew']):
+                    print('RENEWAL_ERROR',line)
             PY
