@@ -1,25 +1,16 @@
 name: Tournament TLS Maintenance
 on:
   workflow_dispatch:
-    inputs:
-      confirmation:
-        description: 'RENEW-TOURNAMENT-TLS authorizes only tournament ACME repair and graceful nginx reload'
-        required: true
-        default: ''
 permissions:
   contents: read
 concurrency:
-  group: tournament-controller-maintenance
+  group: tournament-tls-readonly-observation
   cancel-in-progress: false
 jobs:
-  repair:
-    if: inputs.confirmation == 'RENEW-TOURNAMENT-TLS'
+  inspect:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Test archive-preserving certificate bind updates
-        run: python3 tools/test_tournament_tls.py
-      - name: Repair only tournament HTTPS without restarting containers
+      - name: Read-only TLS progress and disk inspection
         uses: appleboy/ssh-action@v1.2.0
         env:
           TLS_SUDO_PASSWORD: ${{ secrets.PASSWORD }}
@@ -29,19 +20,22 @@ jobs:
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: ${{ secrets.PORT }}
-          command_timeout: 12m
+          command_timeout: 2m
           script: |
             set -eu
-            umask 077
-            revision='${{ github.sha }}'
-            work=$(mktemp -d /dev/shm/ymca-tls.XXXXXX)
-            trap 'rm -rf "$work"' EXIT
-            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/patrickwieth/YMCA/$revision/TournamentBot/deploy/repair-tournament-tls.py" > "$work/repair.py"
-            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/patrickwieth/YMCA/$revision/TournamentBot/deploy/tournament-tls-deploy.py" > "$work/deploy.py"
             if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
             unset TLS_SUDO_PASSWORD
-            if [ "$(id -u)" = 0 ]; then
-              python3 "$work/repair.py" "$work/deploy.py"
-            else
-              sudo -n python3 "$work/repair.py" "$work/deploy.py"
-            fi
+            sudo -n python3 - <<'PY'
+            import os,subprocess,pathlib
+            for args in [('df','-h','/','/dev/shm'),('df','-i','/'),('openssl','x509','-in','/etc/letsencrypt/live/tournament.crowdcontrol.network/cert.pem','-noout','-dates','-serial')]:
+                print(subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=10).stdout)
+            lines=subprocess.check_output(['ps','-eo','comm,etimes'],text=True).splitlines()
+            for line in lines:
+                if any(x in line for x in ('curl','certbot','python3','git','index-pack')):
+                    print('PROCESS',line)
+            print('BACKUP_RUNS', sorted(p.name for p in pathlib.Path('/var/backups/ymca-tournament-tls').glob('*')))
+            for p in pathlib.Path('/var/backups/ymca-tournament-tls').glob('*/certbot-renew.log'):
+                print('RENEWAL_LOG_BYTES',p.parent.name,p.stat().st_size)
+            s=os.statvfs('/etc/letsencrypt')
+            print('ROOT_FREE_MIB',s.f_bfree*s.f_frsize//1048576,'USER_FREE_MIB',s.f_bavail*s.f_frsize//1048576)
+            PY
