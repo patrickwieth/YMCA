@@ -1,16 +1,25 @@
 name: Tournament TLS Maintenance
 on:
   workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'RENEW-TOURNAMENT-TLS authorizes only tournament ACME repair and graceful nginx reload'
+        required: true
+        default: ''
 permissions:
   contents: read
 concurrency:
   group: tournament-controller-maintenance
   cancel-in-progress: false
 jobs:
-  inspect:
+  repair:
+    if: inputs.confirmation == 'RENEW-TOURNAMENT-TLS'
     runs-on: ubuntu-latest
     steps:
-      - name: Read-only certificate and renewal inspection
+      - uses: actions/checkout@v4
+      - name: Test archive-preserving certificate bind updates
+        run: python3 tools/test_tournament_tls.py
+      - name: Repair only tournament HTTPS without restarting containers
         uses: appleboy/ssh-action@v1.2.0
         env:
           TLS_SUDO_PASSWORD: ${{ secrets.PASSWORD }}
@@ -20,32 +29,22 @@ jobs:
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: ${{ secrets.PORT }}
-          command_timeout: 5m
+          command_timeout: 12m
           script: |
             set -eu
-            date -u
+            umask 077
+            repo="$HOME/src/YMCA-tournament"
+            git -C "$repo" fetch origin maintenance/tournament-tls-20261129
+            revision='${{ github.sha }}'
+            git -C "$repo" merge-base --is-ancestor "$revision" FETCH_HEAD
+            work=$(mktemp -d)
+            trap 'rm -rf "$work"' EXIT
+            git -C "$repo" show "$revision:TournamentBot/deploy/repair-tournament-tls.py" > "$work/repair.py"
+            git -C "$repo" show "$revision:TournamentBot/deploy/tournament-tls-deploy.py" > "$work/deploy.py"
             if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
             unset TLS_SUDO_PASSWORD
-            root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
-            root python3 - <<'PY'
-            import pathlib,subprocess,json
-            def run(*args):
-                p=subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-                print(p.stdout)
-            run('systemctl','list-timers','certbot.timer','--all','--no-pager')
-            run('systemctl','is-active','certbot.timer')
-            data=json.loads(subprocess.check_output(['docker','inspect','herd'],text=True))[0]
-            for m in data['Mounts']:
-                if m['Destination'] in ['/files','/etc/nginx/conf.d/tournament.conf'] or 'tournament.crowdcontrol.network' in m['Destination']:
-                    print('MOUNT',m['Source'],m['Destination'],'writable=',m['RW'])
-                if m['Destination']=='/etc/nginx/conf.d/tournament.conf':
-                    text=pathlib.Path(m['Source']).read_text()
-                    for line in text.splitlines():
-                        s=line.strip()
-                        if s.startswith(('listen ','server_name ','location ','root ','return ','ssl_certificate','try_files ','server {','}')):
-                            print('NGINX',s)
-            logs=subprocess.run(['journalctl','-u','certbot.service','--since','2026-11-20','--no-pager','-n','120'],text=True,stdout=subprocess.PIPE).stdout
-            for line in logs.splitlines():
-                if any(x in line for x in ['Could not bind','already in use','Failed to renew','renewal failures','failed to renew']):
-                    print('RENEWAL_ERROR',line)
-            PY
+            if [ "$(id -u)" = 0 ]; then
+              python3 "$work/repair.py" "$work/deploy.py"
+            else
+              sudo -n python3 "$work/repair.py" "$work/deploy.py"
+            fi
