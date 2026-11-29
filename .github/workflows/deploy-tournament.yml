@@ -7,6 +7,11 @@ on:
         required: false
         type: boolean
         default: false
+      inspect_storage:
+        description: 'Read-only disk, Docker and container-log size inventory'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,8 +26,9 @@ jobs:
         env:
           TLS_SUDO_PASSWORD: ${{ secrets.PASSWORD }}
           TLS_DRY_RUN: ${{ inputs.dry_run }}
+          TLS_INSPECT_STORAGE: ${{ inputs.inspect_storage }}
         with:
-          envs: TLS_SUDO_PASSWORD,TLS_DRY_RUN
+          envs: TLS_SUDO_PASSWORD,TLS_DRY_RUN,TLS_INSPECT_STORAGE
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
@@ -32,7 +38,7 @@ jobs:
             set -eu
             if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
             unset TLS_SUDO_PASSWORD
-            sudo -n python3 - "$TLS_DRY_RUN" <<'PY'
+            sudo -n python3 - "$TLS_DRY_RUN" "$TLS_INSPECT_STORAGE" <<'PY'
             import hashlib,os,pathlib,subprocess,sys
             domain='tournament.crowdcontrol.network'
             live=pathlib.Path('/etc/letsencrypt/live')/domain
@@ -59,4 +65,28 @@ jobs:
             run('curl','--fail','--silent','--show-error','--max-time','20','--output','/dev/null','https://'+domain+'/tournaments')
             print('HTTPS_VALID',flush=True)
             s=os.statvfs('/');print('DISK_FREE_MIB root=',s.f_bfree*s.f_frsize//1048576,'user=',s.f_bavail*s.f_frsize//1048576,flush=True)
+            if sys.argv[2]=='true':
+                def sizes(path):
+                    result=subprocess.run(['ionice','-c','3','nice','-n','19','du','-x','-B1','--max-depth=1',path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=120)
+                    entries=[]
+                    for line in result.stdout.splitlines():
+                        size,name=line.split('\t',1);entries.append((int(size),name))
+                    print('DIRECTORY_GIB',path,[(round(n/1073741824,3),p) for n,p in sorted(entries,reverse=True)[:18]],flush=True)
+                    if result.returncode: print('DU_PARTIAL',path,result.returncode,flush=True)
+                    return sorted(entries,reverse=True)
+                sizes('/')
+                for path in ('/var','/var/lib','/var/lib/docker','/var/log','/home'):
+                    if pathlib.Path(path).is_dir(): sizes(path)
+                print('DOCKER_SYSTEM_DF',subprocess.run(['docker','system','df'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=90).stdout,flush=True)
+                ids=run('docker','ps','-aq').splitlines()
+                if ids:
+                    fmt='{{.Name}}|{{.LogPath}}|{{.HostConfig.LogConfig.Type}}|{{index .HostConfig.LogConfig.Config "max-size"}}|{{index .HostConfig.LogConfig.Config "max-file"}}'
+                    logs=[]
+                    for line in run('docker','inspect','--format',fmt,*ids).splitlines():
+                        name,path,driver,maxsize,maxfile=line.split('|')
+                        if path and pathlib.Path(path).exists():
+                            files=[p for p in pathlib.Path(path).parent.glob(pathlib.Path(path).name+'*') if p.is_file()]
+                            logs.append((sum(p.stat().st_blocks*512 for p in files),name,driver,maxsize,maxfile))
+                    print('CONTAINER_LOG_GIB',[(round(n/1073741824,3),*rest) for n,*rest in sorted(logs,reverse=True)],flush=True)
+                print('STORAGE_INSPECTION_READ_ONLY_COMPLETE',flush=True)
             PY
