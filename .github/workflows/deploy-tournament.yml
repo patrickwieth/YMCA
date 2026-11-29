@@ -1,66 +1,44 @@
-name: Deploy Tournament Bot
+name: Tournament TLS Maintenance
 on:
   workflow_dispatch:
-    inputs:
-      confirmation:
-        description: 'Leave empty for read-only verification; DEPLOY-BOT-ONLY for guarded rollout'
-        required: false
-        default: ''
+permissions:
+  contents: read
 concurrency:
   group: tournament-controller-maintenance
   cancel-in-progress: false
-permissions:
-  contents: read
 jobs:
-  verify:
-    if: inputs.confirmation != 'DEPLOY-BOT-ONLY'
+  inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Read-only tournament hosting verification
-        uses: appleboy/ssh-action@master
+      - name: Read-only certificate and renewal inspection
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: ${{ secrets.PORT }}
+          command_timeout: 5m
           script: |
             set -eu
-            cd ~/src/YMCA-tournament/TournamentBot/deploy
-            curl --fail --silent --output /dev/null http://127.0.0.1:15080/tournaments
-            python3 - <<'PY'
-            import pathlib,json,subprocess
-            s=json.loads(pathlib.Path('data/tournament-state.json').read_text())
-            c=json.loads(pathlib.Path('tournament-bot.json').read_text())
-            revision=pathlib.Path('data/bot-only-deployed-revision')
-            if not revision.exists(): revision=pathlib.Path('data/map-choice-timer-deployed-revision')
-            print('DEPLOYED_REVISION',revision.read_text().strip())
-            print('NATIVE_REMOTE_HOST',c['server'].get('remoteHost',{}).get('publicHost'))
-            print('ACTIVE_MATCHES',[(m['Id'],m['Status'],m.get('HostingHostId'),m.get('FailureReason')) for m in s['Matches'].values() if m['Status'] in ['Queued','StartingServer','WaitingForPlayers','Playing']])
-            t=s['Tournaments']['T013']
-            print('MAP_CHOICES',[(sid,s['Series'][sid].get('MapChoiceTimer')) for sid in t['SeriesIds'] if s['Series'][sid]['Status']=='AwaitingMapPicks'])
-            print('BOT_STARTED_AT',subprocess.check_output(['docker','inspect','--format','{{.State.StartedAt}}','ymca-tournament-bot'],text=True).strip())
+            date -u
+            root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
+            root openssl x509 -in /etc/letsencrypt/live/tournament.crowdcontrol.network/fullchain.pem -noout -subject -issuer -dates -serial
+            root certbot --version
+            root docker exec herd nginx -t
+            root docker inspect --format '{{.Name}} {{.State.StartedAt}}' herd ymca-tournament-bot
+            root docker inspect --format '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}' herd
+            root systemctl list-timers --all --no-pager | grep -i certbot || true
+            root systemctl is-enabled certbot.timer || true
+            root python3 - <<'PY'
+            import pathlib
+            p=pathlib.Path('/etc/letsencrypt/renewal/tournament.crowdcontrol.network.conf')
+            for line in p.read_text().splitlines():
+                key=line.split('=',1)[0].strip()
+                if key in ('authenticator','installer','webroot_path','server'):
+                    print(line)
+                elif key in ('pre_hook','post_hook','renew_hook','deploy_hook'):
+                    print(key+' is configured (contents withheld)')
+            for kind in ('deploy','pre','post'):
+                d=pathlib.Path('/etc/letsencrypt/renewal-hooks')/kind
+                print('HOOK_FILES',kind,sorted(p.name for p in d.iterdir()) if d.exists() else [])
             PY
-  guarded-update:
-    if: inputs.confirmation == 'DEPLOY-BOT-ONLY'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy only bot binaries over the pinned game image after safety checks
-        uses: appleboy/ssh-action@master
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          password: ${{ secrets.PASSWORD }}
-          port: ${{ secrets.PORT }}
-          command_timeout: 25m
-          script: |
-            set -eu
-            umask 077
-            repo="$HOME/src/YMCA-tournament"
-            cd "$repo"
-            git fetch origin feature/tournament-remote-host
-            revision='${{ github.sha }}'
-            git merge-base --is-ancestor "$revision" FETCH_HEAD
-            script=$(mktemp)
-            trap 'rm -f "$script"' EXIT
-            git show "$revision:TournamentBot/deploy/update-bot-only.sh" > "$script"
-            sh "$script" "$revision" "$repo"
