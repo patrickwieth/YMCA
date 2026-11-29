@@ -2,91 +2,63 @@ name: Tournament TLS Maintenance
 on:
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: 'Also test only tournament renewal against the ACME staging service (no live certificate replacement)'
-        required: false
-        type: boolean
-        default: false
       inspect_storage:
-        description: 'Read-only disk, Docker and container-log size inventory'
-        required: false
+        description: 'Read-only disk and Docker inventory, independent of service health'
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 concurrency:
   group: tournament-controller-maintenance
   cancel-in-progress: false
 jobs:
-  verify:
+  inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify tournament TLS and optionally test scoped renewal
+      - name: Read-only disk and Docker inspection
         uses: appleboy/ssh-action@v1.2.0
         env:
           TLS_SUDO_PASSWORD: ${{ secrets.PASSWORD }}
-          TLS_DRY_RUN: ${{ inputs.dry_run }}
-          TLS_INSPECT_STORAGE: ${{ inputs.inspect_storage }}
         with:
-          envs: TLS_SUDO_PASSWORD,TLS_DRY_RUN,TLS_INSPECT_STORAGE
+          envs: TLS_SUDO_PASSWORD
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: ${{ secrets.PORT }}
-          command_timeout: 6m
+          command_timeout: 8m
           script: |
             set -eu
             if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
             unset TLS_SUDO_PASSWORD
-            sudo -n python3 - "$TLS_DRY_RUN" "$TLS_INSPECT_STORAGE" <<'PY'
-            import hashlib,os,pathlib,subprocess,sys
-            domain='tournament.crowdcontrol.network'
-            live=pathlib.Path('/etc/letsencrypt/live')/domain
-            def run(*args):
-                return subprocess.check_output(args,stderr=subprocess.PIPE,text=True).strip()
-            before=run('docker','inspect','--format','{{.Id}} {{.State.StartedAt}}','herd','ymca-tournament-bot')
-            digest=hashlib.sha256((live/'fullchain.pem').read_bytes()).hexdigest()
-            conf=(pathlib.Path('/etc/letsencrypt/renewal')/(domain+'.conf')).read_text()
-            assert 'authenticator = webroot' in conf
-            print('RENEWAL_AUTHENTICATOR webroot',flush=True)
-            print('TIMER',run('systemctl','is-active','ymca-tournament-certificate.timer'),run('systemctl','is-enabled','ymca-tournament-certificate.timer'),flush=True)
-            print(run('systemctl','list-timers','ymca-tournament-certificate.timer','--no-pager'),flush=True)
-            if sys.argv[1]=='true':
-                result=subprocess.run(['certbot','renew','--cert-name',domain,'--dry-run','--no-directory-hooks','--no-random-sleep-on-renew','--non-interactive'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240)
-                log=pathlib.Path('/var/backups/ymca-tournament-tls/renewal-dry-run.log')
-                log.write_bytes(result.stdout);log.chmod(0o600)
-                if result.returncode:
-                    raise RuntimeError('Scoped dry-run failed; see private renewal-dry-run.log')
-                print('SCOPED_RENEWAL_DRY_RUN PASSED',flush=True)
-            assert digest==hashlib.sha256((live/'fullchain.pem').read_bytes()).hexdigest()
-            assert before==run('docker','inspect','--format','{{.Id}} {{.State.StartedAt}}','herd','ymca-tournament-bot')
-            print('LIVE_CERTIFICATE_AND_CONTAINER_START_TIMES_UNCHANGED',flush=True)
-            print(run('openssl','x509','-in',str(live/'cert.pem'),'-noout','-dates','-serial'),flush=True)
-            run('curl','--fail','--silent','--show-error','--max-time','20','--output','/dev/null','https://'+domain+'/tournaments')
-            print('HTTPS_VALID',flush=True)
-            s=os.statvfs('/');print('DISK_FREE_MIB root=',s.f_bfree*s.f_frsize//1048576,'user=',s.f_bavail*s.f_frsize//1048576,flush=True)
-            if sys.argv[2]=='true':
-                def sizes(path):
-                    result=subprocess.run(['ionice','-c','3','nice','-n','19','du','-x','-B1','--max-depth=1',path],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=120)
-                    entries=[]
-                    for line in result.stdout.splitlines():
-                        size,name=line.split('\t',1);entries.append((int(size),name))
-                    print('DIRECTORY_GIB',path,[(round(n/1073741824,3),p) for n,p in sorted(entries,reverse=True)[:18]],flush=True)
-                    if result.returncode: print('DU_PARTIAL',path,result.returncode,flush=True)
-                    return sorted(entries,reverse=True)
-                sizes('/')
-                for path in ('/var','/var/lib','/var/lib/docker','/var/log','/home'):
-                    if pathlib.Path(path).is_dir(): sizes(path)
-                print('DOCKER_SYSTEM_DF',subprocess.run(['docker','system','df'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=90).stdout,flush=True)
-                ids=run('docker','ps','-aq').splitlines()
-                if ids:
-                    fmt='{{.Name}}|{{.LogPath}}|{{.HostConfig.LogConfig.Type}}|{{index .HostConfig.LogConfig.Config "max-size"}}|{{index .HostConfig.LogConfig.Config "max-file"}}'
-                    logs=[]
-                    for line in run('docker','inspect','--format',fmt,*ids).splitlines():
-                        name,path,driver,maxsize,maxfile=line.split('|')
-                        if path and pathlib.Path(path).exists():
-                            files=[p for p in pathlib.Path(path).parent.glob(pathlib.Path(path).name+'*') if p.is_file()]
-                            logs.append((sum(p.stat().st_blocks*512 for p in files),name,driver,maxsize,maxfile))
-                    print('CONTAINER_LOG_GIB',[(round(n/1073741824,3),*rest) for n,*rest in sorted(logs,reverse=True)],flush=True)
-                print('STORAGE_INSPECTION_READ_ONLY_COMPLETE',flush=True)
+            sudo -n python3 - <<'PY'
+            import os,pathlib,subprocess
+            def run(*args,timeout=90):
+                result=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=timeout)
+                if result.returncode: print('COMMAND_ERROR',args[0],result.returncode,result.stderr[:600],flush=True)
+                return result.stdout.strip()
+            print('DISK',run('df','-h','/'),flush=True)
+            print('DOCKER_SERVICE',run('systemctl','is-active','docker'),flush=True)
+            print('CONTAINERS',run('docker','ps','-a','--format','{{.Names}}\t{{.Status}}\t{{.Image}}'),flush=True)
+            def sizes(path):
+                output=run('ionice','-c','3','nice','-n','19','du','-x','-B1','--max-depth=1',path,timeout=120)
+                entries=[]
+                for line in output.splitlines():
+                    size,name=line.split('\t',1);entries.append((int(size),name))
+                print('DIRECTORY_GIB',path,[(round(n/1073741824,3),p) for n,p in sorted(entries,reverse=True)[:18]],flush=True)
+                return sorted(entries,reverse=True)
+            sizes('/')
+            for path in ('/var','/var/lib','/var/lib/docker','/var/log','/home'):
+                if pathlib.Path(path).is_dir(): sizes(path)
+            print('DOCKER_SYSTEM_DF',run('docker','system','df'),flush=True)
+            ids=run('docker','ps','-aq').splitlines()
+            if ids:
+                fmt='{{.Name}}|{{.LogPath}}|{{.HostConfig.LogConfig.Type}}|{{index .HostConfig.LogConfig.Config "max-size"}}|{{index .HostConfig.LogConfig.Config "max-file"}}'
+                logs=[]
+                for line in run('docker','inspect','--format',fmt,*ids).splitlines():
+                    name,path,driver,maxsize,maxfile=line.split('|')
+                    if path and pathlib.Path(path).exists():
+                        files=[p for p in pathlib.Path(path).parent.glob(pathlib.Path(path).name+'*') if p.is_file()]
+                        logs.append((sum(p.stat().st_blocks*512 for p in files),name,driver,maxsize,maxfile))
+                print('CONTAINER_LOG_GIB',[(round(n/1073741824,3),*rest) for n,*rest in sorted(logs,reverse=True)],flush=True)
+            print('STORAGE_INSPECTION_READ_ONLY_COMPLETE',flush=True)
             PY
