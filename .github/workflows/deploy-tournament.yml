@@ -1,48 +1,62 @@
 name: Tournament TLS Maintenance
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Also test only tournament renewal against the ACME staging service (no live certificate replacement)'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: tournament-tls-readonly-observation
+  group: tournament-controller-maintenance
   cancel-in-progress: false
 jobs:
-  inspect:
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Read-only TLS progress and disk inspection
+      - name: Verify tournament TLS and optionally test scoped renewal
         uses: appleboy/ssh-action@v1.2.0
         env:
           TLS_SUDO_PASSWORD: ${{ secrets.PASSWORD }}
+          TLS_DRY_RUN: ${{ inputs.dry_run }}
         with:
-          envs: TLS_SUDO_PASSWORD
+          envs: TLS_SUDO_PASSWORD,TLS_DRY_RUN
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: ${{ secrets.PORT }}
-          command_timeout: 2m
+          command_timeout: 6m
           script: |
             set -eu
             if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
             unset TLS_SUDO_PASSWORD
-            sudo -n python3 - <<'PY'
-            import os,subprocess,pathlib
-            for args in [('df','-h','/','/dev/shm'),('df','-i','/'),('openssl','x509','-in','/etc/letsencrypt/live/tournament.crowdcontrol.network/cert.pem','-noout','-dates','-serial')]:
-                print(subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=10).stdout)
-            lines=subprocess.check_output(['ps','-eo','comm,etimes'],text=True).splitlines()
-            for line in lines:
-                if any(x in line for x in ('curl','certbot','python3','git','index-pack')):
-                    print('PROCESS',line)
-            print('BACKUP_RUNS', sorted(p.name for p in pathlib.Path('/var/backups/ymca-tournament-tls').glob('*')))
-            for p in pathlib.Path('/var/backups/ymca-tournament-tls').glob('*/certbot-renew.log'):
-                print('RENEWAL_LOG_BYTES',p.parent.name,p.stat().st_size)
-            s=os.statvfs('/etc/letsencrypt')
-            print('ROOT_FREE_MIB',s.f_bfree*s.f_frsize//1048576,'USER_FREE_MIB',s.f_bavail*s.f_frsize//1048576)
-            p=pathlib.Path('/var/log/letsencrypt/letsencrypt.log')
-            if p.exists():
-                for line in p.read_text(errors='replace').splitlines()[-150:]:
-                    if any(t in line for t in ('Starting new HTTPS connection','Waiting for verification','Challenge failed','timed out','ConnectionError','Timeout','ERROR','Performing the following','http-01 challenge')):
-                        print('ACME_PROGRESS',line[:800])
-            for args in [('curl','-4','--connect-timeout','5','--max-time','10','--silent','--show-error','--output','/dev/null','--write-out','ACME_HTTP=%{http_code}','https://acme-v02.api.letsencrypt.org/directory'),('du','-sh','/var/cache/apt/archives','/var/log/journal')]:
-                print(subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=25).stdout)
+            sudo -n python3 - "$TLS_DRY_RUN" <<'PY'
+            import hashlib,os,pathlib,subprocess,sys
+            domain='tournament.crowdcontrol.network'
+            live=pathlib.Path('/etc/letsencrypt/live')/domain
+            def run(*args):
+                return subprocess.check_output(args,stderr=subprocess.PIPE,text=True).strip()
+            before=run('docker','inspect','--format','{{.Id}} {{.State.StartedAt}}','herd','ymca-tournament-bot')
+            digest=hashlib.sha256((live/'fullchain.pem').read_bytes()).hexdigest()
+            conf=(pathlib.Path('/etc/letsencrypt/renewal')/(domain+'.conf')).read_text()
+            assert 'authenticator = webroot' in conf
+            print('RENEWAL_AUTHENTICATOR webroot',flush=True)
+            print('TIMER',run('systemctl','is-active','ymca-tournament-certificate.timer'),run('systemctl','is-enabled','ymca-tournament-certificate.timer'),flush=True)
+            print(run('systemctl','list-timers','ymca-tournament-certificate.timer','--no-pager'),flush=True)
+            if sys.argv[1]=='true':
+                result=subprocess.run(['certbot','renew','--cert-name',domain,'--dry-run','--no-directory-hooks','--no-random-sleep-on-renew','--non-interactive'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=240)
+                log=pathlib.Path('/var/backups/ymca-tournament-tls/renewal-dry-run.log')
+                log.write_bytes(result.stdout);log.chmod(0o600)
+                if result.returncode:
+                    raise RuntimeError('Scoped dry-run failed; see private renewal-dry-run.log')
+                print('SCOPED_RENEWAL_DRY_RUN PASSED',flush=True)
+            assert digest==hashlib.sha256((live/'fullchain.pem').read_bytes()).hexdigest()
+            assert before==run('docker','inspect','--format','{{.Id}} {{.State.StartedAt}}','herd','ymca-tournament-bot')
+            print('LIVE_CERTIFICATE_AND_CONTAINER_START_TIMES_UNCHANGED',flush=True)
+            print(run('openssl','x509','-in',str(live/'cert.pem'),'-noout','-dates','-serial'),flush=True)
+            run('curl','--fail','--silent','--show-error','--max-time','20','--output','/dev/null','https://'+domain+'/tournaments')
+            print('HTTPS_VALID',flush=True)
+            s=os.statvfs('/');print('DISK_FREE_MIB root=',s.f_bfree*s.f_frsize//1048576,'user=',s.f_bavail*s.f_frsize//1048576,flush=True)
             PY
