@@ -31,6 +31,12 @@ def overwrite(path, data):
 def main():
     if os.geteuid() != 0 or len(sys.argv) != 2:
         raise RuntimeError('Run as root with path to the reviewed deploy helper')
+    os.umask(0o077)
+    disk = os.statvfs('/etc/letsencrypt')
+    print('DISK_FREE_MIB root=',disk.f_bfree*disk.f_frsize//1048576,
+          'unprivileged=',disk.f_bavail*disk.f_frsize//1048576, flush=True)
+    if disk.f_bfree*disk.f_frsize < 128*1024*1024:
+        raise RuntimeError('Less than 128 MiB root-accessible space; require reviewed space recovery first')
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     backup = Path('/var/backups/ymca-tournament-tls')/stamp
     backup.mkdir(parents=True, mode=0o700)

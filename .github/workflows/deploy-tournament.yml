@@ -33,14 +33,11 @@ jobs:
           script: |
             set -eu
             umask 077
-            repo="$HOME/src/YMCA-tournament"
-            git -C "$repo" fetch origin maintenance/tournament-tls-20261129
             revision='${{ github.sha }}'
-            git -C "$repo" merge-base --is-ancestor "$revision" FETCH_HEAD
-            work=$(mktemp -d)
+            work=$(mktemp -d /dev/shm/ymca-tls.XXXXXX)
             trap 'rm -rf "$work"' EXIT
-            git -C "$repo" show "$revision:TournamentBot/deploy/repair-tournament-tls.py" > "$work/repair.py"
-            git -C "$repo" show "$revision:TournamentBot/deploy/tournament-tls-deploy.py" > "$work/deploy.py"
+            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/patrickwieth/YMCA/$revision/TournamentBot/deploy/repair-tournament-tls.py" > "$work/repair.py"
+            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/patrickwieth/YMCA/$revision/TournamentBot/deploy/tournament-tls-deploy.py" > "$work/deploy.py"
             if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
             unset TLS_SUDO_PASSWORD
             if [ "$(id -u)" = 0 ]; then
