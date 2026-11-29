@@ -38,4 +38,11 @@ jobs:
                 print('RENEWAL_LOG_BYTES',p.parent.name,p.stat().st_size)
             s=os.statvfs('/etc/letsencrypt')
             print('ROOT_FREE_MIB',s.f_bfree*s.f_frsize//1048576,'USER_FREE_MIB',s.f_bavail*s.f_frsize//1048576)
+            p=pathlib.Path('/var/log/letsencrypt/letsencrypt.log')
+            if p.exists():
+                for line in p.read_text(errors='replace').splitlines()[-150:]:
+                    if any(t in line for t in ('Starting new HTTPS connection','Waiting for verification','Challenge failed','timed out','ConnectionError','Timeout','ERROR','Performing the following','http-01 challenge')):
+                        print('ACME_PROGRESS',line[:800])
+            for args in [('curl','-4','--connect-timeout','5','--max-time','10','--silent','--show-error','--output','/dev/null','--write-out','ACME_HTTP=%{http_code}','https://acme-v02.api.letsencrypt.org/directory'),('du','-sh','/var/cache/apt/archives','/var/log/journal')]:
+                print(subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=25).stdout)
             PY
