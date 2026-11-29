@@ -12,7 +12,10 @@ jobs:
     steps:
       - name: Read-only certificate and renewal inspection
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          TLS_SUDO_PASSWORD: ${{ secrets.PASSWORD }}
         with:
+          envs: TLS_SUDO_PASSWORD
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
@@ -21,6 +24,8 @@ jobs:
           script: |
             set -eu
             date -u
+            if [ "$(id -u)" != 0 ]; then printf '%s\n' "$TLS_SUDO_PASSWORD" | sudo -S -p '' -v; fi
+            unset TLS_SUDO_PASSWORD
             root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
             root openssl x509 -in /etc/letsencrypt/live/tournament.crowdcontrol.network/fullchain.pem -noout -subject -issuer -dates -serial
             root certbot --version
