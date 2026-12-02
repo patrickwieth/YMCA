@@ -323,7 +323,8 @@ namespace OpenRA.Mods.CA.MapGeneration
 			var snowAccess = p.Walkways.Where(a => !Road(p, a[0], a[1]) && IndustrialSnowEdge(a[0], a[1])).Select(a => (a[0], a[1])).ToHashSet();
 			var pads = new Dictionary<(int, int), string>();
 			foreach (var b in p.Blocks.Where(b => b.District != "village")) for (var u = b.Left; u < b.Right; u++) for (var v = b.Top; v < b.Bottom; v++)
-						pads[(u, v)] = b.District == "industrial" ? "yard" : "court";
+						// Do not snow-mask blanket residential paving into detached islands.
+						pads[(u, v)] = b.District == "industrial" ? "yard" : "snow";
 			foreach (var z in p.SubBlocks.Where(z => z.Use == "civic"))
 				for (var u = z.Left; u < z.Right; u++) for (var v = z.Top; v < z.Bottom; v++) pads[(u, v)] = "snow";
 			foreach (var a in p.Gardens) for (var u = a[0]; u < a[2]; u++) for (var v = a[1]; v < a[3]; v++) pads[(u, v)] = "snow";
@@ -377,7 +378,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 							var snowNorth = SnowNeighbor(u, v - 1); var snowSouth = SnowNeighbor(u, v + 1);
 							var bareNeighbors = new List<(int U, int V, string Pad)>();
 							if (pad == null || pad == "snow") for (var a = u - 1; a <= u + 1; a++) for (var b = v - 1; b <= v + 1; b++)
-								if (pads.TryGetValue((a, b), out var neighborPad) && neighborPad != "snow" && !(neighborPad == "yard" && pad == null) && !Water(p, a, b)) bareNeighbors.Add((a, b, neighborPad));
+								if (pads.TryGetValue((a, b), out var neighborPad) && neighborPad != "snow" && !(neighborPad == "court" && !formalPavingCells.Contains((a, b))) && !(neighborPad == "yard" && pad == null) && !Water(p, a, b)) bareNeighbors.Add((a, b, neighborPad));
 							var safeRural = rural && !wet && !p.Starts.Any(a => Math.Abs(a[0] - u) <= 5 && Math.Abs(a[1] - v) <= 5);
 							var farmPatches = safeRural ? p.RuralDirtPatches.Where(a => Math.Abs(a[0] - u) <= a[2] * 1.3 + .5 && Math.Abs(a[1] - v) <= a[3] * 1.3 + .5).ToArray() : Array.Empty<double[]>();
 							var farmTracks = safeRural ? p.RuralTracks.Where(a => u >= Math.Min(a[0], a[2]) - 1 && u <= Math.Max(a[0], a[2]) + 1 && v >= Math.Min(a[1], a[3]) - 1 && v <= Math.Max(a[1], a[3]) + 1).ToArray() : Array.Empty<double[]>();

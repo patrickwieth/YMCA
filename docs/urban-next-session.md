@@ -14,7 +14,14 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
-**Neueste Umsetzung:** `urban-street-clearance.md`. Nutzer akzeptiert Stadtaufbau,
+**Neueste Umsetzung:** `urban-path-finish.md`: Graue Pflasterreste neben schmalen
+Wegen beseitigt. Unbelegte Wohnblock-Flächen bleiben echter Schnee, statt zufälliger
+Reste einer flächigen Pflasterunterlage. Gebäudebasen, Wege und echte Vorplätze
+bleiben erhalten; keine Layout-/Weg-/Gameplay-Änderung. 104 TS / 33 Python und native
+Parität bestanden; native Vorher/Nachher-Bilder geprüft. Lokal installiert,
+Menü/Start `urban-3XC48h` bestanden. Frische Karten nötig; kein Release/Deployment.
+
+**Vorherige Umsetzung:** `urban-street-clearance.md`. Nutzer akzeptiert Stadtaufbau,
 aber keine Gebäude auf Fahrbahnen. Alle 77 Gebäude-Cuts haben gemessene untere
 Sockel-/Treppenkonturen; Platzierung schützt die Fahrbahn, nicht pauschal den Gehweg.
 Keine Kunst verkleinert/übermalt. Straßenenden gerundet, Pflaster/Schnee-Kanten ohne

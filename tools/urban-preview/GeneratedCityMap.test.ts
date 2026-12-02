@@ -87,6 +87,22 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
           c.pixels[((py-c.top)*c.width+px-c.left)*4+3] === 255), `Missing opaque ground (paving or settled snow) at forecourt ${u},${v}, sample ${dx},${dy}`);
       }
     }
+    // Empty residential ground and the shoulders of narrow paths must expose
+    // real terrain, not fragments of a snow-masked, block-wide paving layer.
+    let winterShoulders = 0;
+    for (const block of plan.blocks.filter(b => b.district === 'residential'))
+      for (let u=block.left+1;u<block.right-1;u++) for (let v=block.top+1;v<block.bottom-1;v++) {
+        if (Math.abs(v-plan.river)<4 || plan.streets.some(s => s.axis === 'u' ? Math.abs(v-s.fixed)<2 && u>=s.start-1 && u<=s.end+1 : Math.abs(u-s.fixed)<2 && v>=s.start-1 && v<=s.end+1)) continue;
+        if (plan.civicAprons.some(([l,t,r,b]) => u>=l-1 && u<=r && v>=t-1 && v<=b)) continue;
+        if (plan.objects.some(o => o.entrance && u>=o.u-1 && u<=o.u+o.width && v>=o.v-1 && v<=o.v+o.height)) continue;
+        const [x,y]=cityPoint(plan,u,v), cx=x+plan.size/2+8, cy=y-plan.size/2;
+        const mu=Math.floor((cx-cy)/2), mv=cx+cy;
+        const px=mu*128+(mv%2)*64, py=mv*32+16;
+        assert(!chunks.some(c => px>=c.left && px<c.left+c.width && py>=c.top && py<c.top+c.height &&
+          c.pixels[((py-c.top)*c.width+px-c.left)*4+3] !== 0), `Detached residential paving at ${u},${v}`);
+        winterShoulders++;
+      }
+    assert(winterShoulders>0, 'Regression must inspect actual residential path shoulders');
     const [riverLeft, riverRight] = urbanRiverReach(plan);
     assert.equal((yaml.match(/: urban\.generated\.quay\./g) ?? []).length, ((riverRight - riverLeft) * 2 - plan.crossings.length * 2) * 2, 'Both city banks must be edged, interrupted only at bridge mouths');
     for (let mu = 0; mu < width; mu++) for (let mv = 0; mv < height; mv++) {

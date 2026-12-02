@@ -73,12 +73,13 @@ function sprite(id: string, filename: string, imageOffset: [number, number], bod
 }
 const snowAccess = new Set(plan.walkways.filter(([u,v]) => !roadAt(plan,u,v) && industrialSnowEdge(plan.blocks,u,v)).map(p => key(...p)));
 const pads = new Map<string, 'village' | 'city' | 'paving' | 'snow' | 'court'>();
-// Urban residual space has a designed courtyard surface, not bare snow. Whole
-// native park/parking sites sit on this surface, with clear circulation between.
+// Residential residual space is winter ground, not a blanket paved block.
+// Only actual building bases, formal aprons and the connected path kit expose
+// hardscape. Snow-masking a blanket pad left paving islands beside narrow paths.
 for (const block of plan.blocks) {
   if (block.district === 'village') continue;
   for (let u = block.left; u < block.right; u++) for (let v = block.top; v < block.bottom; v++) {
-    pads.set(key(u, v), block.district === 'residential' ? 'court' : 'city');
+    pads.set(key(u, v), block.district === 'residential' ? 'snow' : 'city');
   }
 }
 for (const z of plan.subBlocks.filter(z => z.use === 'civic'))
@@ -173,7 +174,7 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
     if (!pad || pad === 'snow') for (let a = u - 1; a <= u + 1; a++) for (let b = v - 1; b <= v + 1; b++) {
       const neighborPad = pads.get(key(a, b));
       // Working-yard paving stops at its parcel; keep the approved blending inside.
-      if (neighborPad && neighborPad !== 'snow' && !(neighborPad === 'city' && !pad) && !waterAt(plan, a, b)) bareNeighbors.push({ u: a, v: b, pad: neighborPad });
+      if (neighborPad && neighborPad !== 'snow' && !(neighborPad === 'court' && !formalPavingCells.has(key(a, b))) && !(neighborPad === 'city' && !pad) && !waterAt(plan, a, b)) bareNeighbors.push({ u: a, v: b, pad: neighborPad });
     }
     const safeRural = rural && !wet && !plan.starts.some(([x,y])=>Math.abs(x-u)<=5 && Math.abs(y-v)<=5) && !hasResource;
     const farmPatches = safeRural ? (plan.ruralDirtPatches ?? []).filter(p=>Math.abs(p[0]-u)<=p[2]*1.3+.5 && Math.abs(p[1]-v)<=p[3]*1.3+.5) : [];

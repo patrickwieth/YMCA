@@ -1,6 +1,13 @@
 # Urban implementation / acceptance checkpoint
 
-**Latest — driving-lane clearance and ground boundaries:** [urban-street-clearance.md](urban-street-clearance.md).
+**Latest — path-side paving remnants:** [urban-path-finish.md](urban-path-finish.md).
+Residential residual space now exposes real snow instead of fragments of blanket
+courtyard paving. Actual bases, narrow paths and formal aprons retained. All 14
+layouts and binary maps unchanged; 104 TS / 33 Python and native parity pass.
+Native before/after inspected; installed menu/start `urban-3XC48h` passes. Fresh maps
+required; no release/deployment.
+
+**Previous — driving-lane clearance and ground boundaries:** [urban-street-clearance.md](urban-street-clearance.md).
 All 77 building cuts have source-native lower-support envelopes. Placement rejects
 stairs/plinths/wall bases on driving lanes while allowing narrower sidewalks.
 Urban street caps and real-snow paving boundaries finished; formal forecourts and
