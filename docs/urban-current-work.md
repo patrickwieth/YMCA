@@ -1,6 +1,14 @@
 # Urban implementation / acceptance checkpoint
 
-**Latest — path-side paving remnants:** [urban-path-finish.md](urban-path-finish.md).
+**Latest — sidewalk notches and snow contours:** [urban-snow-contours.md](urban-snow-contours.md).
+Snow follows continuous world-space hardscape boundaries, not repeated cell edges.
+No outward paving lobes; small plaza/yard rims expose real snow. Connected paving
+and road/quay joins stay intact. Carriageways, formal apron interiors, bridge
+landings and quay walking strips protected. 105 TS / 33 Python and native pixel
+parity pass; final native views inspected. Installed menu/start `urban-F1zWdc`.
+All 14 complete plans and binary maps unchanged. Fresh maps required; no release.
+
+**Previous — path-side paving remnants:** [urban-path-finish.md](urban-path-finish.md).
 Residential residual space now exposes real snow instead of fragments of blanket
 courtyard paving. Actual bases, narrow paths and formal aprons retained. All 14
 layouts and binary maps unchanged; 104 TS / 33 Python and native parity pass.

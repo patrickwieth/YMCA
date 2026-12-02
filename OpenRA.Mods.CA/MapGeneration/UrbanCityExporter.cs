@@ -260,8 +260,9 @@ namespace OpenRA.Mods.CA.MapGeneration
 		}
 		static double CityShoulderSnow(uint seed, double u, double v, double edge)
 		{
-			var width = .09 + SnowNoise(seed ^ 0x6a21u, u * .65, v * .65) * .20;
-			return Math.Max(0, Math.Min(1, (width - edge) / .09));
+			var width = .045 + SnowNoise(seed ^ 0x6a21u, u * .65, v * .65) * .035 +
+				SnowNoise(seed ^ 0x3971u, u * 2.7, v * 2.7) * .12 + SnowNoise(seed ^ 0x5319u, u * 7.1, v * 7.1) * .02;
+			return Math.Max(0, Math.Min(1, (width - edge) / .035));
 		}
 		static bool RuralRoadFlip(uint seed, double along, int fixedCoordinate) => SnowHash(seed ^ 0x1597u, (int)Math.Floor(along / 3), fixedCoordinate) > .5;
 		static double RuralRoadSnowCover(uint seed, double along, double cross)
@@ -373,8 +374,6 @@ namespace OpenRA.Mods.CA.MapGeneration
 								!(a >= p.RiverReach[0] && a <= p.RiverReach[1] && Math.Abs(Math.Abs(b - p.River) - 2) < .5) &&
 								!Road(p, a, b) && !Water(p, a, b);
 							var snowWest = SnowNeighbor(u - 1, v); var snowEast = SnowNeighbor(u + 1, v);
-							var outerWest = snowWest && !IsUrbanTerrain(p, u - 1, v); var outerEast = snowEast && !IsUrbanTerrain(p, u + 1, v);
-							var outerNorth = SnowNeighbor(u, v - 1) && !IsUrbanTerrain(p, u, v - 1); var outerSouth = SnowNeighbor(u, v + 1) && !IsUrbanTerrain(p, u, v + 1);
 							var snowNorth = SnowNeighbor(u, v - 1); var snowSouth = SnowNeighbor(u, v + 1);
 							var bareNeighbors = new List<(int U, int V, string Pad)>();
 							if (pad == null || pad == "snow") for (var a = u - 1; a <= u + 1; a++) for (var b = v - 1; b <= v + 1; b++)
@@ -424,7 +423,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 										Math.Min(snowNorth ? pv - v + .5 : double.PositiveInfinity, snowSouth ? v + .5 - pv : double.PositiveInfinity));
 									var snowStreetDistance = rural ? distance + .24 + .29 - ruralWidth : distance;
 									var boundaryDistance = -snowEdge;
-									if (material == "snow" && !wet && !naturalBank && !footpath)
+									if (rural && material == "snow" && !wet && !naturalBank && !footpath)
 									{
 										var nearest = double.PositiveInfinity;
 										var donor = "snow";
@@ -451,7 +450,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 									}
 									var snowCover = material != "water" && material != "snow" && !abutment && !footpath && !clearedSnow && snowStreetDistance > .62 ?
 										(naturalBank ? WinterPatchCover(p.Seed, pu, pv, snowStreetDistance, snowEdge) :
-											Math.Max(WinterPatchCover(p.Seed, pu, pv, snowStreetDistance, double.PositiveInfinity), WinterBoundaryCover(p.Seed, pu, pv, boundaryDistance))) : 0;
+											Math.Max(formalPaving ? 0 : WinterPatchCover(p.Seed, pu, pv, snowStreetDistance, double.PositiveInfinity), (rural ? WinterBoundaryCover(p.Seed, pu, pv, boundaryDistance) : CityShoulderSnow(p.Seed, pu, pv, -boundaryDistance)))) : 0;
 									if (rural && footpath && distance > ruralWidth)
 									{
 										var edge = pathDistance;
@@ -490,14 +489,30 @@ namespace OpenRA.Mods.CA.MapGeneration
 										}
 										snowCover = 0;
 									}
-									var outerEdge = Math.Min(Math.Min(outerWest ? pu - u + .5 : double.PositiveInfinity, outerEast ? u + .5 - pu : double.PositiveInfinity),
-										Math.Min(outerNorth ? pv - v + .5 : double.PositiveInfinity, outerSouth ? v + .5 - pv : double.PositiveInfinity));
-									var outerRoad = !rural && !promenade && !abutment && !clearedSnow && distance < .62 &&
-										(material == "asphalt" || material == "paving") && !double.IsInfinity(outerEdge);
-									if (outerRoad) snowCover = Math.Max(snowCover, CityShoulderSnow(p.Seed, pu, pv, outerEdge));
-									var hardscapeEdgeSnow = !rural && !promenade && !abutment && !clearedSnow && !formalPaving && distance >= .62 &&
-										double.IsFinite(snowEdge) && snowEdge < .45 && (material == "paving" || material == "court" || material == "civic-paving" || material == "yard");
-									var cutSnow = !wet && !naturalBank && (rural || outerRoad || hardscapeEdgeSnow);
+									// Street shoulders follow the street, not repeated cell edges.
+									var outerRoad = !rural && !promenade && !abutment && !clearedSnow && !footpath &&
+										(pad == null || pad == "snow") && distance < .62 && material == "paving";
+									if (outerRoad)
+									{
+										// Suppress snow at joins with another real hardscape surface.
+										var street = (rowEnd > 0 ? Math.Sqrt(rowDistance * rowDistance + rowEnd * rowEnd) : rowDistance) == distance ? row : col;
+										var other = street == row ? col : row;
+										var cu = street.Axis == "u" ? Math.Max(street.Start, Math.Min(street.End, pu)) : street.Fixed;
+										var cv = street.Axis == "v" ? Math.Max(street.Start, Math.Min(street.End, pv)) : street.Fixed;
+										var qu = cu + (pu - cu) * .64 / distance; var qv = cv + (pv - cv) * .64 / distance;
+										pads.TryGetValue(((int)Math.Floor(qu + .5), (int)Math.Floor(qv + .5)), out var adjacentPad);
+										var joinsQuay = qu >= p.RiverReach[0] && qu <= p.RiverReach[1] && Math.Abs(Math.Abs(qv - p.River) - 2) < .5;
+										var cross = other == null ? double.PositiveInfinity : (other.Axis == "u" ? qv : qu) - other.Fixed;
+										var along = other?.Axis == "u" ? qu : qv;
+										var end = other == null ? 0 : Math.Max(0, Math.Max(other.Start - along, along - other.End));
+										var joinsStreet = Math.Sqrt(cross * cross + end * end) < .62;
+										if ((adjacentPad == null || adjacentPad == "snow") && !joinsQuay && !joinsStreet)
+											snowCover = Math.Max(snowCover, CityShoulderSnow(p.Seed, pu, pv, .62 - distance));
+									}
+									// Drift only over the landward quay rim, never its water-facing edge.
+									if (promenade && !abutment && distance > .62) snowCover = CityShoulderSnow(p.Seed, pu, pv, 2.5 - Math.Abs(pv - p.River));
+									// Use real terrain snow for both rims and accumulated interior patches.
+									var cutSnow = !wet && !naturalBank && (rural || (!abutment && !clearedSnow && !footpath));
 									if (cutSnow && snowCover > 0 && SnowPixelVisible(p.Seed, pu, pv, snowCover)) continue;
 									if (material == "snow" && !wet) continue;
 									if (material == "asphalt" && SnowNoise(p.Seed ^ 0x7253u, pu * .75, pv * .75) * .8 + SnowNoise(p.Seed ^ 0x3a15u, pu * 3, pv * 3) * .2 > .61)
@@ -519,8 +534,8 @@ namespace OpenRA.Mods.CA.MapGeneration
 									if (material == "paving" || material == "court")
 									{
 										var sampleU = p.Reflected ? pv : pu; var sampleV = p.Reflected ? pu : pv;
-										sx = gx - (int)Math.Floor(sampleU) * 64 + (int)Math.Floor(sampleV * 2) * 32 + 97;
-										sy = gy - (int)Math.Floor(sampleU) * 32 - (int)Math.Floor(sampleV * 2) * 16 + 39;
+										sx = gx - (int)Math.Floor(sampleU) * 64 + (int)Math.Floor(sampleV * 2) * 32 + 117;
+										sy = gy - (int)Math.Floor(sampleU) * 32 - (int)Math.Floor(sampleV * 2) * 16 + 49;
 									}
 									if (material == pathName) { sx = pathX; sy = y; }
 									if ((material == "farm-earth" || material == "farm-earth-alt") && sample.Pixels[(sy * sample.Width + sx) * 4 + 3] != 255)

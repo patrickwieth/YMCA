@@ -5,6 +5,23 @@ import { generateCity, urbanAt, waterAt, cityPoint, type CityAsset } from './Cit
 import { readFileSync } from 'node:fs';
 const catalog: CityAsset[] = JSON.parse(readFileSync(new URL('../../art-source/urban-warfare/cutout-catalog.json', import.meta.url), 'utf8'));
 
+test('hardscape snow rims are continuous, narrow and do not repeat per cell', () => {
+  const profiles = new Set<string>();
+  for (let cell=0;cell<40;cell++) {
+    const profile: number[]=[];
+    for (let i=0;i<16;i++) {
+      const u=cell+i/16, v=17.37;
+      assert.equal(cityShoulderSnow(42,u,v,0),1, 'Real snow joins every exposed outer edge');
+      assert.equal(cityShoulderSnow(42,u,v,.22),0, 'Drifts cannot consume the full sidewalk or apron');
+      profile.push(Math.round(cityShoulderSnow(42,u,v,.12)*255));
+    }
+    profiles.add(profile.join(','));
+    assert(Math.abs(cityShoulderSnow(42,cell-.00001,17.37,.12)-cityShoulderSnow(42,cell+.00001,17.37,.12))<.001,
+      'No cell-boundary reset in the snow contour');
+  }
+  assert(profiles.size>20, 'No repeated tooth/notch stamp');
+});
+
 test('farm-path bends round the outside corner without breaking either corridor branch', () => {
   for(const xSign of [-1,1]) for(const ySign of [-1,1]) {
     const distance=(x:number,y:number)=>farmPathDistance(x*xSign,y*ySign,xSign<0,xSign>0,ySign<0,ySign>0);

@@ -49,8 +49,11 @@ export function snowPixelVisible(seed:number,u:number,v:number,cover:number):boo
   return cover>=threshold;
 }
 export function cityShoulderSnow(seed:number,u:number,v:number,edge:number):number {
-  const width=.09+snowNoise(seed^0x6a21,u*.65,v*.65)*.20;
-  return Math.max(0,Math.min(1,(width-edge)/.09));
+  // Continuous world-space drift, confined to the actual hardscape rim.
+  // Never repeat a contour per cell or grow paving out into the snow.
+  const width=.045+snowNoise(seed^0x6a21,u*.65,v*.65)*.035+
+    snowNoise(seed^0x3971,u*2.7,v*2.7)*.12+snowNoise(seed^0x5319,u*7.1,v*7.1)*.02;
+  return Math.max(0,Math.min(1,(width-edge)/.035));
 }
 export function riverBankWidth(seed:number,u:number,v:number):number {
   return .75+snowNoise(seed^0x1873,u*.65,v*.65)*.3;

@@ -168,8 +168,6 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
       !roadAt(plan, a, b) && !waterAt(plan, a, b);
     const snowWest = snowNeighbor(u - 1, v), snowEast = snowNeighbor(u + 1, v);
     const snowNorth = snowNeighbor(u, v - 1), snowSouth = snowNeighbor(u, v + 1);
-    const outerWest=snowWest&&!urbanAt(plan,u-1,v), outerEast=snowEast&&!urbanAt(plan,u+1,v);
-    const outerNorth=snowNorth&&!urbanAt(plan,u,v-1), outerSouth=snowSouth&&!urbanAt(plan,u,v+1);
     const bareNeighbors: { u: number; v: number; pad: string }[] = [];
     if (!pad || pad === 'snow') for (let a = u - 1; a <= u + 1; a++) for (let b = v - 1; b <= v + 1; b++) {
       const neighborPad = pads.get(key(a, b));
@@ -220,7 +218,7 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
         snowNorth ? pv - v + .5 : Infinity, snowSouth ? v + .5 - pv : Infinity);
       const snowStreetDistance = rural ? distance + .24 + .29 - ruralWidth : distance;
       let boundaryDistance = -snowEdge;
-      if (material === snow && !wet && !naturalBank && !footpath) {
+      if (rural && material === snow && !wet && !naturalBank && !footpath) {
         // Extend only existing neighboring hardscape, never arbitrary dirt dots
         // in a park or paving across water. Round the corners of cell rectangles.
         let nearest = Infinity;
@@ -246,7 +244,7 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
       }
       let snowCover = material !== water && material !== snow && !abutment && !footpath && !clearedSnow && snowStreetDistance > .62 ?
         (naturalBank ? winterPatchCover(seed, pu, pv, snowStreetDistance, snowEdge) :
-          Math.max(winterPatchCover(seed, pu, pv, snowStreetDistance, Infinity), winterBoundaryCover(seed, pu, pv, boundaryDistance))) : 0;
+          Math.max(formalPaving ? 0 : winterPatchCover(seed, pu, pv, snowStreetDistance, Infinity), (rural ? winterBoundaryCover(seed, pu, pv, boundaryDistance) : cityShoulderSnow(seed, pu, pv, -boundaryDistance)))) : 0;
       if(rural && footpath && distance>ruralWidth) {
         const edge=pathDistance;
         snowCover=Math.max(ruralPathSnowCover(seed,pu,pv),Math.min(.95,Math.max(0,(edge-pathWidth*.65)/(pathWidth*.35))));
@@ -283,16 +281,34 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
         }
         snowCover=0;
       }
-      const outerEdge=Math.min(outerWest?pu-u+.5:Infinity,outerEast?u+.5-pu:Infinity,
-        outerNorth?pv-v+.5:Infinity,outerSouth?v+.5-pv:Infinity);
-      const outerRoad=!rural && !promenade && !abutment && !clearedSnow && distance<.62 &&
-        (material===asphalt || material===paving) && Number.isFinite(outerEdge);
-      if(outerRoad) snowCover=Math.max(snowCover,cityShoulderSnow(seed,pu,pv,outerEdge));
-      const hardscapeEdgeSnow=!rural && !promenade && !abutment && !clearedSnow && !formalPaving && distance>=.62 &&
-        Number.isFinite(snowEdge) && snowEdge<.45 && (material===paving || material===civicPaving || material===yard);
-      // Paving/snow boundaries expose actual snow rather than a differently lit
-      // painted swatch. Water concealment and interior accumulation stay intact.
-      const cutSnow=!wet && !naturalBank && (rural || outerRoad || hardscapeEdgeSnow);
+      // Street shoulders follow the street itself, not the diamond/cell edge.
+      // Where a real pad meets the street, retain the continuous paved connection.
+      const outerRoad=!rural && !promenade && !abutment && !clearedSnow && !footpath &&
+        (!pad || pad==='snow') && distance<.62 && material===paving;
+      if(outerRoad) {
+        // Probe just outside the actual strip. A neighboring pad, quay or
+        // intersecting street is continuous paving, not a snowy boundary.
+        const street=(rowEnd ? Math.sqrt(rowDistance*rowDistance+rowEnd*rowEnd) : rowDistance)===distance ? nearRow! : nearColumn!;
+        const other=street===nearRow ? nearColumn : nearRow;
+        const cu=street.axis==='u' ? Math.max(street.start,Math.min(street.end,pu)) : street.fixed;
+        const cv=street.axis==='v' ? Math.max(street.start,Math.min(street.end,pv)) : street.fixed;
+        const qu=cu+(pu-cu)*.64/distance, qv=cv+(pv-cv)*.64/distance;
+        const adjacentPad=pads.get(key(Math.floor(qu+.5),Math.floor(qv+.5)));
+        const joinsQuay=qu>=riverLeft && qu<=riverRight && Math.abs(Math.abs(qv-plan.river)-2)<.5;
+        const cross=other ? (other.axis==='u' ? qv : qu)-other.fixed : Infinity;
+        const along=other?.axis==='u' ? qu : qv;
+        const end=other ? Math.max(0,other.start-along,along-other.end) : 0;
+        const joinsStreet=Math.sqrt(cross*cross+end*end)<.62;
+        if ((!adjacentPad || adjacentPad==='snow') && !joinsQuay && !joinsStreet)
+          snowCover=Math.max(snowCover,cityShoulderSnow(seed,pu,pv,.62-distance));
+      }
+      // Only the landward quay edge receives drifts; keep its water-facing
+      // retaining edge and bridge landings fully opaque.
+      if (promenade && !abutment && distance>.62) snowCover=cityShoulderSnow(seed,pu,pv,2.5-Math.abs(pv-plan.river));
+      // The same real snow joins the rim and any accumulated interior patches.
+      // Never change back to a differently lit painted snow swatch at a cell edge.
+      // Formal apron interiors and cleared circulation remain unobstructed.
+      const cutSnow=!wet && !naturalBank && (rural || (!abutment && !clearedSnow && !footpath));
       if(cutSnow && snowCover>0 && snowPixelVisible(seed,pu,pv,snowCover)) continue;
       // Native snow remains visible, including beneath real resource rendering.
       // Do not cover harvestable resources with an actor-layer ground image.
@@ -309,8 +325,8 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
       }
       if (material === paving) {
         const [sampleU, sampleV] = cityPoint(plan, pu, pv);
-        sx = gx - Math.floor(sampleU) * 64 + Math.floor(sampleV * 2) * 32 + 97;
-        sy = gy - Math.floor(sampleU) * 32 - Math.floor(sampleV * 2) * 16 + 39;
+        sx = gx - Math.floor(sampleU) * 64 + Math.floor(sampleV * 2) * 32 + 117;
+        sy = gy - Math.floor(sampleU) * 32 - Math.floor(sampleV * 2) * 16 + 49;
       }
       if (material === pathCut) { sx = pathX; sy = y; }
       // The supplied dirt diamond has a sparse 1–3px transparent outline.

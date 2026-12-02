@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import sharp from 'sharp';
 import { unzipSync } from 'fflate';
-import { waterAt, urbanRiverReach, cityPoint, type CityPlan } from './CityGenerator.js';
+import { waterAt, urbanAt, urbanRiverReach, cityPoint, type CityPlan } from './CityGenerator.js';
 import { groundLayerDepth } from './UrbanGroundGeometry.js';
 import { withSpriteMetadata } from './SpriteMetadata.js';
 const root = new URL('../../', import.meta.url);
@@ -78,10 +78,61 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
         top: mv * 32 + offset[1] - image.info.height / 2, width: image.info.width, height: image.info.height, pixels: image.data });
     }
     assert(chunks.length > 0);
+    const floorOpaque = (u:number,v:number) => {
+      const [x,y]=cityPoint(plan,u,v), cx=x+plan.size/2+8, cy=y-plan.size/2;
+      const px=Math.floor((cx-cy)*64), py=Math.floor((cx+cy)*32);
+      return chunks.some(c => px>=c.left && px<c.left+c.width && py>=c.top && py<c.top+c.height &&
+        c.pixels[((py-c.top)*c.width+px-c.left)*4+3]===255);
+    };
+    if (players===8) {
+      assert(plan.civicAprons.some(([l,t,r,b])=>l===36 && t===31 && r===38 && b===33), 'Native bank-plaza regression fixture');
+      const rim=Array.from({length:57},(_,i)=>floorOpaque(37.4,30.6+i/32));
+      assert(rim.some(Boolean) && rim.some(v=>!v), 'Snow contour must visibly vary within a small plaza, not merely along a whole city');
+      assert(Array.from({length:57},(_,i)=>floorOpaque(37.15,30.8+i/40)).every(Boolean), 'Keep the plaza interior intact');
+    }
+    for(let u=plan.riverReach[0]+3;u<plan.riverReach[1]-3;u++)
+      for(const side of [-1,1]) for(const distance of [1.7,2])
+        assert(floorOpaque(u,plan.river+side*distance), 'Quay water-facing edge and central walking strip remain opaque');
+    for(let u=plan.riverReach[0]+3;u<plan.riverReach[1]-3;u++) for(const side of [-1,1])
+      if(plan.streets.some(s=>s.axis==='u' && s.fixed===plan.river+side*3 && u>=s.start+1 && u<=s.end-1))
+        for(const distance of [2.45,2.55])
+          assert(floorOpaque(u,plan.river+side*distance), 'No artificial snow seam on either side of the quay/road join');
+    let clearLanes=0, snowOutside=0;
+    for (const street of plan.streets) for (let t=Math.ceil(street.start)+1;t<street.end;t++) {
+      const u=street.axis==='u'?t:street.fixed, v=street.axis==='u'?street.fixed:t;
+      if (!urbanAt(plan,u,v) || Math.abs(v-plan.river)<4) continue;
+      for (const side of (street.tier==='arterial' ? [-.4,-.2,0,.2,.4] : [-.2,0,.2])) {
+        assert(floorOpaque(u+(street.axis==='v'?side:0),v+(street.axis==='u'?side:0)), 'Snow must not cut the carriageway');
+        clearLanes++;
+      }
+      for (const side of [-.72,.72]) {
+        const pu=u+(street.axis==='v'?side:0), pv=v+(street.axis==='u'?side:0);
+        const cu=Math.round(pu),cv=Math.round(pv);
+        if (!urbanAt(plan,pu,pv) || Math.abs(pv-plan.river)<4) continue;
+        if (plan.streets.some(s => {
+          const cross=s.axis==='u'?pv-s.fixed:pu-s.fixed;
+          const along=s.axis==='u'?pu:pv;
+          const end=Math.max(0,s.start-along,along-s.end);
+          return Math.hypot(cross,end)<.65;
+        })) continue;
+        if (plan.blocks.some(b => b.district==='industrial' && cu>=b.left && cu<b.right && cv>=b.top && cv<b.bottom) ||
+          plan.civicAprons.some(([l,t,r,b]) => cu>=l && cu<r && cv>=t && cv<b) ||
+          plan.objects.some(o => o.entrance && cu>=o.u && cu<o.u+o.width && cv>=o.v && cv<o.v+o.height) ||
+          plan.walkways.some(([x,y])=>x===cu && y===cv)) continue;
+        assert(!floorOpaque(pu,pv), `Paving must not bulge into street-side snow at ${pu},${pv}`);
+        snowOutside++;
+      }
+    }
+    assert(clearLanes>20 && snowOutside>5, 'Exercise real road strips and their snowy surroundings');
     for (const [l,t,r,b] of plan.civicAprons) for (let u=l;u<r;u++) for (let v=t;v<b;v++) {
       const [x,y] = cityPoint(plan,u,v), cx=x+plan.size/2+8, cy=y-plan.size/2;
       const mu=Math.floor((cx-cy)/2), mv=cx+cy;
       for (const [dx,dy] of [[0,0],[-48,0],[48,0],[0,-24],[0,24],[-24,-8],[24,8]]) {
+        const su=u+(plan.reflected ? -dx : dx)/128+dy/64;
+        const sv=v+(plan.reflected ? dx : -dx)/128+dy/64;
+        // A narrow snowy perimeter is intentional; the actual apron interior
+        // must stay opaque. Check against the whole formal-apron union.
+        if (!plan.civicAprons.some(([al,at,ar,ab]) => su>=al-.25 && su<=ar-.75 && sv>=at-.25 && sv<=ab-.75)) continue;
         const px=mu*128+(mv%2)*64+dx, py=mv*32+dy;
         assert(chunks.some(c => px>=c.left && px<c.left+c.width && py>=c.top && py<c.top+c.height &&
           c.pixels[((py-c.top)*c.width+px-c.left)*4+3] === 255), `Missing opaque ground (paving or settled snow) at forecourt ${u},${v}, sample ${dx},${dy}`);

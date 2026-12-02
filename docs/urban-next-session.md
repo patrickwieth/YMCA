@@ -14,7 +14,17 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
-**Neueste Umsetzung:** `urban-path-finish.md`: Graue Pflasterreste neben schmalen
+**Neueste Umsetzung:** `urban-snow-contours.md`: Wiederholte Bürgersteigkerben und
+hart abgeschnittene Schnee-/Pflastergrenzen gemeinsam korrigiert. Kontur bezieht sich
+auf den Straßenstreifen statt Kachelkanten; benachbartes Pflaster/Kai/Kreuzungen
+werden als zusammenhängend erkannt. Kein herauswachsendes Pflaster. Schnee auch
+an kleinen Hof-/Platzrändern sichtbar unregelmäßig; echte Schneefläche statt Schleier.
+Fahrbahnen, Vorplatz-Innenflächen, Brücken und wasserseitige Kaikanten geschützt.
+105 TS / 33 Python, native Parität und Sichtprüfung bestanden; installiert,
+Menü/Start `urban-F1zWdc`. Alle 14 Layouts und Binärkarten unverändert. Frische Karten
+nötig; kein Release/Deployment. Echte Gebäudesockel/Quellpixel nicht beschneiden.
+
+**Vorherige Umsetzung:** `urban-path-finish.md`: Graue Pflasterreste neben schmalen
 Wegen beseitigt. Unbelegte Wohnblock-Flächen bleiben echter Schnee, statt zufälliger
 Reste einer flächigen Pflasterunterlage. Gebäudebasen, Wege und echte Vorplätze
 bleiben erhalten; keine Layout-/Weg-/Gameplay-Änderung. 104 TS / 33 Python und native
