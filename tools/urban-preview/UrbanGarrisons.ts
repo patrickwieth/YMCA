@@ -8,6 +8,7 @@ export const civilianGarrisonRules = `^URBAN-CIVILIAN-GARRISON:
 \t\tOwnerChangedAffectsGarrisoners: false
 \t\tEjectOnDeath: false
 \t\tLoadRange: 2c0
+\t\tRetryBlockedUnload: true
 \tAttackOpenTopped:
 \t\tArmaments: primary, secondary
 \t\tPortOffsets: 0,0,512

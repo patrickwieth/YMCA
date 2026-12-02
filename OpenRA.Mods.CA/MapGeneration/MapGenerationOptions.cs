@@ -86,7 +86,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 		public bool MountainLines { get; set; }
 		public bool WaterPatches { get; set; }
 
-		public static int UrbanLogicalSize(int players) => 56 + Math.Max(0, (int)Math.Ceiling((players - 4) / 2.0)) * 8;
+		public static int UrbanLogicalSize(int players) => 56 + (int)Math.Ceiling((players - 2) / 2.0) * 8;
 
 		public void Validate()
 		{

@@ -8,11 +8,278 @@
 4. `urban-art-inventory.md`, `urban-garrisons.md`, `urban-runtime-generation.md`:
    Artwork-Provenienz, Spielregeln und Runtime-Integration.
 
-Repository: `D:/src/YMCA/Game`, Branch `isometric`. `engine/` ist ein ignorierter,
+Repository: `E:/src/YMCA/Game`, Branch `isometric`. `engine/` ist ein ignorierter,
 vorbereiteter Engine-Quellbaum, kein separat zu committendes Repository. Dauerhafte
 Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
+
+**Neueste Umsetzung:** `urban-street-clearance.md`. Nutzer akzeptiert Stadtaufbau,
+aber keine Gebäude auf Fahrbahnen. Alle 77 Gebäude-Cuts haben gemessene untere
+Sockel-/Treppenkonturen; Platzierung schützt die Fahrbahn, nicht pauschal den Gehweg.
+Keine Kunst verkleinert/übermalt. Straßenenden gerundet, Pflaster/Schnee-Kanten ohne
+farbigen Schnee-Schleier; Einsatzvorplätze, Wasserabdeckung und Brücken geschützt.
+104 TS / 33 Python; 1.920 Pläne mit visueller Fahrbahnprüfung, native 2–16 und Extra-
+16P-Seeds sowie Export-/Pixelparität bestanden. Besatzungsprobe final mit kanonischen Dateibytes `AYMyQC` bestanden.
+16P-Allokation durch Caches, Typed-Array-Validator und weniger BFS-Closures behoben;
+256 MiB unverändert. Unabhängiger Flood-Fill-Vergleich, Layouts durch Optimierungen
+unverändert, temporäres Profiling entfernt. Menü/Start installiert `urban-TyHQf7`;
+direkter Debugstarter geprüft. Frische Karten nötig.
+Nutzer hat Commit/Push beauftragt, KEIN Release/Deployment. Geschütztes Conyard-Bild
+NICHT committen; lokale Test-Content-Kopien, Paketarchive und fremde Art-Studien
+bleiben unangetastet. Canonical LF für gehashte Urban-JSONs und Python-Writer wichtig:
+sonst stimmen Paket-Fingerprints nach einem frischen Git-Checkout nicht mehr.
+
+**Vorherige Umsetzung:** `urban-commerce-art.md`. Vier neue Wohngebiets-Einnahmebilder
+und die ältere archivierte Raffinerie sind eingebunden. Acht bisher unbeobachtete
+Gebäudequellen aus den ausgemusterten Bauernhof-Fronten sind jetzt Stadtvarianten,
+nicht wieder Bauernhöfe. Audit: 117 PNGs, 14 Karten, alle Gebäudequellen beobachtet.
+Eine Bank und ein Wohngebiets-Einkommensziel pro Spieler; Industrie 1–2 pro Spieler.
+Wohngebietsziele $10/5s, vier je Seite. Bank/Öl/Raffinerie behalten bisherige Werte.
+ALLE Income-Akteure OHNE Feuer nach außen, mit Innenkampf. Native echte Bewegung,
+4+4 Belegung, Übernahme mit korrekten Verlusten, Auszahlung und Räumen: `tbfxiQ`.
+100 TS / 32 Python, 1.920 Pläne, native 2–16 und Extra-16P-Seeds, Parität bestanden.
+Jint bleibt 256 MiB: Integer-Masken / unveränderliche Abfragen gecacht, kein Bypass.
+Vorübergehendes Profiling entfernt. Menü/Start installiert `urban-w6jmWW`, direkter
+Debugstarter 4P42 CheckOnly bestanden. Neue Karten nötig. Kein Commit/Push/Release.
+Mono-Hash-API-Fehler lokal ersetzt und netstandard2.1 in isolierter Kopie kompiliert;
+GitHub-Lauf nicht neu gestartet, tatsächliche Mono-Ausführung nicht behaupten.
+Offen: Matchbalance/Capture-Zeiten, lange Bot-/Netzwerktests, allgemeine Kapazitäten
+und kontrollierte-Wohnhäuser-Bankbonus. Nicht mehr behaupten, Märkte seien nur Entwurf.
+
+**Vorherige Umsetzung:** `urban-residential-courts.md`. Freie Wohngebiets-Innenräume
+bekommen verbundene Sitz-/Spiel-/Grün-Pockets mit mindestens zwei Elementen,
+kurzem Anschluss an Hauswege und Abstand zu anderen Gruppen. Keine Gebäude versetzt,
+keine Plattenparks; enge 2P-Parzellen bleiben bei fehlendem Platz unverändert.
+Gebäude/Blöcke/Straßen/Starts/Ressourcen/Höfe samt Erdbodenmetadaten erhalten.
+Native Sichtprüfung 4/8/16P. Speicherüberschreitungen in frühen 15/16P-Läufen durch
+Caching und Integer-Validator behoben, NICHT durch höheres Budget. Temporäres
+C#-Profiling wieder entfernt. 99 TS / 30 Python, 1.920 Pläne, native 2–16 und Parität
+bestanden. Installiert Menü/Start `urban-DMNpZN`, direkter Debugstarter geprüft.
+
+**Wirtschaftsentwurf (teilweise umgesetzt, siehe neuesten Stand oben):** `urban-economy-proposal.md`. Nutzer will
+Gebäudekapazitäten differenzieren und frühe Stadteinnahme belohnen. Raffinerie ist
+bereits vorhanden ($30/5s), Öl $20/5s, Bank $25/5s plus bisher rein INTAKTE Nachbarn
+(nicht deren Besetzung). Vorschlag: kleine Häuser 2–3, mittlere 4, Wohnblöcke 6,
+große Institutionen höchstens 8 nach DPS-Test; Konsum/Markt $10/5s im Wohngebiet;
+Bankbonus eventuell an gehaltene Wohnhäuser koppeln statt bloße Existenz. Allgemeine
+Kapazitäten und Kontrollbonus bleiben Entwurf; Märkte und Zielanzahl sind umgesetzt.
+Income-Kapazität gilt je Seite, normale Garnison insgesamt.
+Kein Commit/Push/Release, bestätigten Ausstiegsfix erhalten.
+
+**Vorherige Umsetzung:** `urban-exits-and-banks.md`. Ausstieg wirklich reproduziert:
+AS-Unload setzte nach gültiger Ausgangszelle die sichtbare Position wieder in die
+Gebäudemitte. Korrigiert, sofortiges Entladen unterbricht alte Aktivität. Urban optiert
+in blockierte Ausgänge erneut versuchen ein; erste Aussteiger werden bei Bedarf wie
+bei Cargo zur Seite gebeten, damit der Rest nicht festhängt. Echter Test mit SECHS
+Besatzungsmitgliedern, allen Ausgängen blockiert/freigegeben OHNE zweiten Klick,
+korrekten Positionen und anschließendem Weglaufen grün (`MEe7Ez`). UI-Aktion bleibt
+bei abgeschalteter Tooltip-Statistik sichtbar. Registrierter Enginepatch nach
+`garrison-blocked-exit.patch`, beide Reverse-Checks intakt. Historische Replay-
+Simulationsparität über diesen Enginefix nicht zertifiziert.
+Boden: Fahrspuren nur in Radspuren, Erdvariation, breitere/abgerundete Hofpfade,
+schmaler unregelmäßiger Uferstreifen und auslaufendes Kai-Pflaster. Planfelder komplett
+unverändert. 97 TS / 30 Python Tests, 1.920 Pläne, native 2–16/Parität erfolgreich.
+Installiert `urban-FQEUUX`; AS/CA-DLL-Hashes identisch mit sechsfach getestetem Build.
+Debugstarter geprüft. Kein Commit/Push/Release, kein Spiel beendet.
+
+**Vorherige Umsetzung:** `urban-ground-finish.md`. Nutzer lehnt den Schleier auf
+Hofböden ab und verlangt variierteren Asphalt/fertige Außenränder. Hof-/Wegschnee
+zeigt jetzt echten Untergrund zwischen deckenden Quellpixeln, keine aufgemischte
+Schneefarbe. Erdflächen nutzen ganzen vorhandenen Dirt-Diamanten statt flächiger
+Fahrspuren; Asphalt mit dunkleren Quellton-Ausbesserungen, unregelmäßigen Rissen und
+Schneezungen am äußeren Rand. Abgetrennte Erdspäne am Asphalt entfernt. Innenstadt
+und Ufer erhalten (erster zu breit angewandter Maskenversuch vor Installation korrigiert).
+Alle Planfelder unverändert. Native Sichtprüfung 2/4/8/16P; 95 TS / 27 Python,
+1.920 Pläne, native 2–16 und Export-/Pixelparität erfolgreich. Installiert Menü/Start
+`urban-DZAcso`, direkter Debugstarter geprüft. Neue Karte generieren. Kein Release.
+
+**Vorherige Umsetzung:** `urban-four-sided-farms.md`. Nutzer wünscht Höfe auf allen
+vier geeigneten Stadtseiten und größere Erdflächen mit weicheren Schneerändern.
+Zusätzliche Außenparzellen jenseits beider Zufahrtsstraßen werden erst nach dem
+Stadtaufbau ergänzt. Erdflächen verbinden Hofraum und tatsächliche Gebäudegrundrisse;
+breite, unregelmäßige Schneeränder statt harter Kleckse. Schutzflächen bleiben frei,
+bei engen Standorten einzelne Teilflächen kleiner. Alle bisherigen Gebäude (auch
+Höfe), Blöcke, Straßen, Starts/Ressourcen und Subblocks in sechs Vergleichen erhalten.
+Native Ansichten bei 2/4/8/16P geprüft, inklusive Nachbesserung der zunächst noch
+scharfen Randvariation. 93 TS / 27 Python Tests, 1.920 Pläne, native 2–16/Parität grün.
+Installiert: Menü/Start `urban-iCwy8J`, Debugstarter 4P42 CheckOnly erfolgreich.
+Neue Karte erzeugen. Kein Commit/Push/Release, kein Spiel beendet.
+
+**Vorherige Umsetzung:** `urban-road-edges.md`. Nutzer mag Höfe und raue Straßen,
+bemängelte einseitige Hofverteilung, monotone Straßenmuster und Enden im Schneefeld.
+Hauptzufahrten reichen jetzt bis an die echte rechteckige Kartengrenze (nicht nur
+logische 0/size-Grenzen). Quellpixel-Abschnitte um 180 Grad variiert, Schneereste
+zwischen Fahrspuren/an Rändern wechseln. Kein Resampling der Originale. Hofwege
+dürfen weiterhin im Schnee auslaufen. Höfe nutzen jetzt auch links/oben liegende
+Zufahrten; kleine 2P-Randparzellen berücksichtigt. Keine künstlichen Rückseiten.
+Native Ansichten beider Straßenenden und gegenüberliegender Höfe geprüft. Installiert,
+Menü/Start `urban-lE1Hmq`; direkter Debugstarter geprüft. Nicht-Dorfgebäude, Starts,
+Ressourcen, Brücken, Subblocks und Stadtstraßen in sechs Vergleichsplänen unverändert.
+Neue Karten generieren; alte Spiele/Karten unverändert. Kein Push/Release.
+
+**Vorherige Umsetzung:** `urban-rural-snow-tracks.md`. Nutzerkorrektur: Die abrupte
+Stadtkante ist ausdrücklich OK, nicht weiter umbauen! Dahinter Erdstellen, kleine
+Höfe und Wege, die im Schnee auslaufen. Neuer Bodenpass ergänzt die vorhandenen
+Hofgruppen durch unregelmäßige Dirtflächen, verschneite Wegsäume und auslaufende
+Spuren. Keine zusätzlichen Gebäude oder Änderungen an bestehenden Planfeldern;
+Spielerbauflächen bleiben geschützt. Runde/weiche Erstfassung nach nativer Sichtung
+überarbeitet. Finale 4/8/12/16P-Ansichten geprüft. Installiert, Menü/Start `urban-I70U0d`;
+`tools/test-urban.cmd` nutzt den neuen Stand, einschließlich Debug-/Visibility-Defaults.
+Keine Veröffentlichung. Alte Karten/Partien unverändert; zum Prüfen neu generieren.
+
+**Vorherige Umsetzung:** `urban-rural-compounds.md`. Nutzer verlangte echte ländliche
+Randbebauung statt dünnerem Raster und bemängelte verbliebene Stadtgebäude. Explizite
+Auswahl niedriger Holzhäuser/Bauernhaus plus Stall/Scheune; Stadtblöcke/Baracken/große
+Gemeinschaftsfronten aus neuer Randgenerierung ausgeschlossen, Quellen erhalten.
+Zwei-Gebäude-Hofgruppen mit wechselnden Anordnungen, gemeinsamen kompakten Höfen,
+unterschiedlichen Abständen/Zufahrten und unregelmäßigen Gehölzgruppen ersetzen
+Frontreihen. Hofdetails gezielt statt zufällig an Stadträndern; keine großen Details
+vor Scheunen stapeln. Mehrere native Korrekturen und finale 2/4/8/12/16P-Sichtprüfungen.
+Installiert, 4P-Menü/Start `urban-Wzp6YL`. `tools/test-urban.cmd` generiert den neuen
+Stand direkt. Alte Spiele/Karten unverändert; neu generieren. Keine Veröffentlichung.
+Sechs Vorher/Nachher-Pläne: alle Nicht-Dorfgebäude, Straßen, Starts, Ressourcen,
+Brücken und Subblock-Zuordnungen unverändert. Spielerbauflächen nicht bebauen.
+
+**Vorherige Umsetzung:** `urban-farm-art.md`. Nutzer hat fünf Wintermotive geliefert
+und ausdrücklich NN-Verkleinerung + Nacharbeit erlaubt. Batch35: Bauernhaus, Stall,
+Gewächshaus, Holzunterstand halbiert; Brunnen geviertelt. Originale unverändert,
+Matte/Schachbrett/Innenlücken bereinigt, echte Pixel/Strukturen erhalten. Alle fünf
+in echten generierten Karten nativ geprüft und eingebunden. Gewächshaus/Unterstand/
+Brunnen sind Hofdekoration ohne Garnison und benötigen echte ländliche Nachbarn;
+nicht nach bloßer Randkoordinate in Industrie/Stadtfronten setzen. Haus-/Stall-
+Quellfassade `u` beim Spiegeln zu Zufahrten berücksichtigen. Installiert, 4P-Menü/Start
+`urban-Bn2Rr9`. Keine Veröffentlichung. NN-Ausnahme gilt gezielt nur für diese fünf
+neuen Motive, nicht als Erlaubnis zur Größenänderung akzeptierter alter Grafiken.
+**Damals noch offen:** Hofgruppen-/Outskirts-Grammatik. Diese wurde inzwischen im
+oben beschriebenen Rural-Compounds-Pass umgesetzt, nicht schon beim Artimport.
+
+**Vorherige Umsetzung:** `urban-industrial-snow-edge.md`. Nutzer mag die Industrie,
+will nur Pflasterzungen/Einfassung weg. Äußere Ladetür-Wege waren die Ursache des
+Pflasterrahmens; jetzt begehbarer Schnee ohne zusätzliche Eingangspads. Reine
+Darstellungsänderung: komplette Layouts und map.bin von sechs Beispielen unverändert
+gegen archivierte Vorgänger. Native Randansichten beider Spiegelungen +8P geprüft,
+lokal installiert, 4P-Menü/Start `urban-lalQpG`. Kein Commit/Push/Release.
+**Nächster gewünschter Umfang:** Outskirts — weniger dicht, Holzbuden, eventuell
+Bauernhöfe am Rand; inzwischen siehe Rural-Compounds-Pass oben. Gelobte Industrieanordnung erhalten.
+
+**Vorherige Umsetzung:** `urban-space-roles.md`. Nutzer mag die Richtung; gezielter
+Park-/Platz-Pass statt Komplettumbau. Garten/Spielbereich/Platz haben unterschiedliche
+Wege-/Ausstattungs-/Pflanzregeln. Neue echte Quellpixel-Picknickgruppe (Tisch + zwei
+Bänke), Batch34, ohne alte Bodenplatte, aktiv in Gärten. Kleine gepflasterte
+Platzmittelpunkte, keine Bäume durch Pflaster, industrielle Außen-Ausläufer begrenzt.
+Native 4/8/12P + Detailansicht des neuen Actors geprüft; installiert, 4P-Menü/Start
+`urban-OdKbd6`. Wohnhof-Gebäudegruppierung NICHT neu entworfen, bleibt offen.
+**Nutzerkorrektur:** Das isolierte umzäunte Objekt unten rechts im Screenshot war
+der Bauhof eines KI-Spielers. Nicht als Scenery-Fehler behandeln oder entfernen!
+Spielerbauflächen unverändert. Kein Commit/Push/Release.
+
+**Vorherige Umsetzung:** `urban-team-size-and-bridges.md`. Nutzer findet die Richtung
+bereits gut, also nicht alles umwerfen. Gewünschte Brückenstaffel `ceil(players/2)+1`
+und größere Teamkarten umgesetzt: 2P=56, 4P=64 logische Seitenlänge, danach +8 pro
+Paar bis 16P=112. Zusätzliche Brücken an beide Uferstraßen angebunden, ohne schmale
+Restquartiere. Native 2/4/8/16P-Bewegungsprüfungen und 2–16P-Generierung bestanden;
+lokal installiert, 4P-Menü/Start `urban-eAMsqk`. Kein Push/Release.
+Feinere Hof-/Platz-/Dorf-/Industriegestaltung weiterhin offen; die Größen-/Brücken-
+Änderung ist kein Abschluss dieser anderen Arbeit.
+
+**Vorherige Umsetzung:** `urban-neighborhood-wfc.md`. Nutzer hat hybriden WFC-Ansatz
+befürwortet. Erste echte Blockgrundriss-WFC integriert: Entropieauswahl, beidseitige
+Constraint-Propagation, Backtracking/Budget, kompakte Hofvorlagen und passende
+Gartenfront-Parzellen vor Gebäudepackung. Statisch eingebetteter reiner Solver,
+kein Node/require im Spiel. 4P/8P/12P nativ geprüft, installiert, 4P-Menü/Start
+`urban-tyrlQN`. 15P-Allokation durch Fundamentcache/frühe Ablehnung belegter Plätze
+behoben, Speicherlimit unverändert. Kein Commit/Push/Release.
+**Grenze:** Noch keine WFC pro Einzelgebäude, Durchgang, Werkshof oder Dorfgruppe;
+Detailplatzierung bleibt bestehend. Nicht aus dem Solver/Testzahlen behaupten, dass
+die Stadtgestaltung jetzt vollständig fertig ist. Nächste feinere Bausteingrammatik
+mit echten quellkompatiblen Anschlüssen und nativer Sichtprüfung weiterentwickeln.
+
+**Vorherige Umsetzung:** `urban-destinations.md`. Parkwege führen zu Aufenthalts-
+bereichen statt automatischen Kreuzen; lokale Schleifen/Stummel nur mit erhaltenen
+Tür-/Sitz-/Spielzugängen entfernen. Weniger Monumentalflügel, begrenzte Wiederholung,
+Vorplätze an tatsächlichen Eingängen, zusätzliche Bepflanzung. Dorfhäuser können
+kurze gemeinsame Zuwege nutzen; Gartenfronten bevorzugen niedrigere Silhouetten.
+4P/8P/12P und Dorfrand nativ geprüft, final installiert; 4P-Menü/Start `urban-0A3bVf`.
+15P-Speicherregression durch weniger temporäre Graph-/Validierungsobjekte behoben,
+256-MiB-Jint-Limit unverändert. Details/Fehlversuche und finale Belege im Dokument.
+
+**Vorherige Umsetzung:** `urban-place-making.md`. Schwarze Industrieflächen durch
+Quellpflaster ersetzt, äußere Hof-Halos und Dorfhaus-Bodenrechtecke entfernt.
+Randdetails an echte Gebäude/Zugänge gebunden; kleine Baumgruppen, variierende
+Dorfstraßenränder und runde Enden. Parks mit inneren Wegen und Sitzgruppen.
+Ufer-Fassadenfolgen entkoppelt, Übergewicht gelber Wohnblöcke korrigiert; schmale
+Häuser können gemeinsame Straßenfronten bilden. 4P/8P/12P nativ iteriert,
+final installiert und 4P-Menü/Start geprüft (`urban-k1kx4Z`). Spielerbauland,
+Zugänge, Wirtschaft und gepaarte Bezirke geschützt. Keine pauschale Kunst-/Balance-
+Abnahme daraus ableiten. Keine Veröffentlichung.
+
+**Vorherige Umsetzung:** `urban-alpha-audit.md`. Gesamten Actor-Art-Bestand gesichtet;
+aufgesetzte Gebäude-Geländeplatten und verbliebene Park-/Brunnen-Bodenkacheln
+bereinigt. Fahrzeuge freigestellt, Brückenrest am Wärterhaus entfernt. Spielgeräte
+stehen einzeln auf dem Kartenboden. Gebäudeverankerung und Belegung geschützt.
+Native Nahaufnahmen nachbereinigt; final installiert, 4P-Menü/Start bestätigt
+(`urban-xy4fve`). Originale/alte Karten bleiben erhalten. Details und Belege im Dokument.
+
+**Vorherige Umsetzung:** `urban-compact-quarters.md`. Fehlerhafte Dorfrand-Einstufung
+auf kleinen Karten korrigiert; übergroße Blöcke durch zusätzliche gepaarte Straßen
+geteilt. Reguläre Wohnblöcke erhalten mehr Wohnparzellen statt weiterer Amtsplätze.
+Bauflächen/Wirtschaftsziele bleiben geschützt. Finale Ansichten 4P/8P/12P geprüft,
+regulär installiert und 4P-Menü-Generierung/Start bestätigt (`urban-0rPZMe`).
+
+**Vorherige Umsetzung:** `urban-public-space-rework.md`. Beanstandete Parkinsel durch
+separat platzierte Bank, Mülleimer und kahle Bäume ersetzt; alte vorgebackene
+Park-/Sitzgruppen aus neuer Generierung ausgeschlossen, Originale erhalten.
+Äußere Geländesockelwand der Winterhütte entfernt; Hausfundament/Treppe bleiben.
+Nativ auf 8P/12P geprüft, final installiert, neue 8P-Menü-Generierung gestartet.
+Der damals noch offene Brückenwärter-Crop wurde inzwischen im Alpha-Audit bereinigt.
+
+**Neuester Stand Schnee:** `urban-snow-integration.md` und `urban-snow-edges.md`.
+Nutzer lobte die Mitte und beanstandete links/rechts: beidseitige unregelmäßige
+Randübergänge ergänzt, Innen-Patches bewahrt. Versuch brauner Tau-Ränder direkt an
+Parkwegen nach nativer Prüfung vollständig verworfen; schmale Wege unverändert.
+Regulärer Build inzwischen nach Ende des Nutzerspiels installiert; frische
+8P-Menü-Generierung bis Spielstart geprüft. Kein Spiel gestoppt, kein Push/Release.
+
+**Vorherige Nutzerkritik:** sehr unterschiedliche Flussseiten, schlecht ausgeschnittenes
+Brückenwärterhäuschen und weiterhin mangelhafte Schneeintegration. Siehe
+`urban-bank-fairness.md`: gekoppelte Bezirke/Straßen, beidseitige öffentliche Plätze
+und getrennte Gebäudequoten beseitigen die systematische Ufer-Bevorzugung.
+Die Ufer-Fairnessarbeit allein korrigierte weder den Brückenwärter noch den Schnee.
+Die anschließende Boden-Schneearbeit steht oben; der Brückenwärter-Ausschnitt bleibt
+offen. Keine pauschale grafische Fertigmeldung aus Generierungs-Testzahlen ableiten.
+
+### Aktuelle Benutzerpriorität: zusammenhängende Block-Innenräume
+
+Siehe `urban-neighborhood-blocks.md`: der neue lokale Stand teilt Straßenblöcke in
+Wohnbereiche, Parks und eigene öffentliche Grundstücke. Keine zufällige vollständige
+Restflächenfüllung mehr; die riesige industrielle Mauer ist aus der Platzierung
+entfernt. Feuerwehr-/Polizeihöfe bleiben frei von fremden Gebäuden. Verbundene
+Pflasterwege und passende native Bewegungsproben sind vorhanden; Runtime-Kit und
+lokaler Build wurden erneuert. Kein Push/Release dieses Folgestands.
+
+Nachtrag 2026-11-30: `urban-path-kit.md` — neue schmale Pflasterwege und Gassen
+wurden aus gelieferten Motiven ausgeschnitten, gespiegelt und zu Ecken/T-Stücken/
+Kreuzungen zusammengesetzt; beide Exporter und das Runtime-Kit verwenden sie.
+Feuerwehr-/Polizeifahrzeuge sind inzwischen freigestellt und eingebunden:
+pro Feuerwehr zwei Löschfahrzeuge, pro Polizei jetzt wieder Limousine und neuer
+Minibus auf separaten Stellplätzen neben dem freien Vorhof. Nutzer hat die alte
+Größe/Buskamera abgelehnt: Scale 0.5 bleibt; neues Motiv aus batch31 eingebunden,
+alter Bus weiter ausgeschlossen. Siehe `urban-loop-review.md` für die letzten
+Prüfschleifen, behobene kleine-Map-Generierungsfehler und vollständige Testnachweise.
+Siehe `urban-visual-corrections.md` für korrigierte Pflastermasken, Bus-Prompt und
+weiter offene sichtbare Fehler (Sockel, Landschaftsanschlüsse, Dorfübergänge). Siehe `urban-service-vehicles.md`
+für Quellen, letzte native Sichtprüfung und Tests. Nicht erneut dieselben
+Fahrzeugmotive anfordern.
+
+Weiter offen: sichtbare Landschaftssockel an Originalmotiven, echte Tor-/Türkalibrierung,
+Fußwege innerhalb bisher komplett blockierter Parkmotive sowie Übergänge der
+Dorfwege. Einsatzfahrzeuge/Stellplätze sind eingebunden. Der erhöhte Parkplatz-
+Bildbaustein wird nicht mehr in ebenen Quartieren erzwungen. Nicht aus erfolgreichen
+Wegtests eine vollständige Art-/Gameplay-Abnahme ableiten. Der alte statische
+Prototyp wurde inzwischen tatsächlich regeneriert und nativ geprüft; der veraltete
+Kataloghash-Test ist behoben (66/66 TS-Tests). 3.072 finale Generierungsfälle und
+zusätzliche native Regressionen liefen ohne Fehler; Details im Loop-Bericht.
 
 ### 1. 16-Spieler-Last weiter optimieren (höchste technische Priorität)
 

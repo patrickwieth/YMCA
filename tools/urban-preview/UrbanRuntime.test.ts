@@ -9,7 +9,7 @@ const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('h
 test('landscape plinth faces are transparent below their reviewed source surface edges', async () => {
   const catalog = JSON.parse(await readFile(new URL('art-source/urban-warfare/cutout-catalog.json', root), 'utf8'));
   const sites = catalog.filter((a: { category: string }) => ['courtyard', 'courtyard-detail'].includes(a.category));
-  assert.equal(sites.length, 16);
+  assert.equal(sites.length, 19);
   assert(!catalog.some((a: { id: string }) => a.id === 'urban-court-small-planter'), 'Rejected cropped planter must not return');
   for (const asset of sites) {
     assert(asset.surface_edge?.length >= 3, `${asset.id}: missing reviewed surface edge`);
@@ -26,25 +26,30 @@ test('landscape plinth faces are transparent below their reviewed source surface
           assert(sy <= Math.ceil(y0 + (y1 - y0) * (sx - x0) / (x1 - x0)), `${asset.id}: exposed plinth pixel survived`);
       }
     }
-    assert(retained > (asset.category === 'courtyard-detail' ? 2000 : 10000), `${asset.id}: trimming must retain the actual site`);
+    assert(retained > (asset.alpha_review ? 100 : asset.category === 'courtyard-detail' ? 2000 : 10000),
+      `${asset.id}: retain actual equipment; audited standalone props no longer include opaque ground`);
   }
 });
 
-test('reassembled play corner keeps complete equipment at native density on a 128x64 tile', async () => {
+test('independent rider and balance beam preserve their source head, spring, ends and supports', async () => {
   const catalog = JSON.parse(await readFile(new URL('art-source/urban-warfare/cutout-catalog.json', root), 'utf8'));
   const asset = catalog.find((a: { id: string }) => a.id === 'urban-court-small-playcorner');
   assert(asset);
-  assert.deepEqual(asset.size, [128, 64]);
+  assert(asset.size[0] < 40 && asset.size[1] < 40, 'No surrounding ground tile');
   assert.deepEqual(asset.site_size, [1, 1]);
   const source = await sharp(await readFile(new URL(`mods/ca/bits/misc/buildings/${asset.source}`, root))).ensureAlpha().raw().toBuffer();
   const cut = await sharp(await readFile(new URL(asset.output, root))).ensureAlpha().raw().toBuffer();
-  // Head, tail, spring/base, both beam ends/supports, and tire crown/sides.
-  for (const [x, y, dx, dy] of [[44,28,11,18],[31,33,11,18],[41,43,11,18],[36,50,11,18],
-    [72,34,-1,11],[110,52,-1,11],[76,42,-1,11],[105,52,-1,11],
-    [28,74,0,-11],[38,80,0,-11],[25,80,0,-11]]) {
+  // Same source feature points as the old composite test, now on independent sprites.
+  for (const [x, y, dx, dy] of [[44,28,11,18],[31,33,11,18],[41,43,11,18],[36,50,11,18]]) {
     const from = (y * 128 + x) * 4;
-    const to = ((y + dy - asset.crop[1]) * 128 + x + dx - asset.crop[0]) * 4;
+    const to = ((y + dy - asset.crop[1]) * asset.size[0] + x + dx - asset.crop[0]) * 4;
     assert.deepEqual(cut.subarray(to, to + 4), source.subarray(from, from + 4), `Clipped/altered equipment at ${x},${y}`);
+  }
+  const beam = catalog.find((a: { id: string }) => a.id === 'urban-court-small-playcorner-beam');
+  const pixels = await sharp(await readFile(new URL(beam.output, root))).ensureAlpha().raw().toBuffer();
+  for (const [x,y] of [[72,34],[110,52],[76,42],[105,52]]) {
+    const from = (y*128+x)*4, to = ((y-beam.crop[1])*beam.size[0]+x-beam.crop[0])*4;
+    assert.deepEqual(pixels.subarray(to,to+4),source.subarray(from,from+4), `Clipped beam/support at ${x},${y}`);
   }
 });
 
@@ -70,6 +75,7 @@ test('embedded runtime kit is current and preserves all supplied building pixels
   const provenance = JSON.parse(strFromU8(kit['provenance.json']));
   assert.equal(provenance.prepareSha256, hash(await readFile(new URL('PrepareUrbanRuntime.ts', import.meta.url))));
   assert.equal(provenance.sourceSha256, hash(await readFile(new URL('CityGenerator.ts', import.meta.url))));
+  assert.equal(provenance.waveSha256, hash(await readFile(new URL('NeighborhoodWave.ts', import.meta.url))));
   for (const [file, expected] of Object.entries(provenance.terrainSources))
     assert.equal(hash(await readFile(new URL(file, root))), expected, 'Rebuild the kit after native terrain or preparation changes');
   for (const [file, expected] of Object.entries(provenance.nativeSources))
@@ -80,8 +86,14 @@ test('embedded runtime kit is current and preserves all supplied building pixels
   for (const asset of catalog) {
     const original = await readFile(new URL(asset.output, root));
     assert.deepEqual(kit[`art/${asset.id}.png`], new Uint8Array(original));
-    if (['building', 'building-group', 'courtyard', 'courtyard-detail', 'river-prop'].includes(asset.category))
+    if (['building', 'building-group', 'courtyard', 'courtyard-detail', 'river-prop', 'service-vehicle'].includes(asset.category))
       assert.deepEqual(await sharp(kit[`art/${asset.id}.mirror.png`]).ensureAlpha().raw().toBuffer(), await sharp(original).flop().ensureAlpha().raw().toBuffer());
+  }
+  assert.deepEqual(kit['path-kit-provenance.json'], new Uint8Array(await readFile(new URL('art-source/urban-warfare/path-kit/provenance.json', root))));
+  for (const style of ['footpath', 'alley']) for (let mask = 0; mask < 16; mask++) {
+    const name = `${style}-${mask.toString(16).padStart(2, '0')}`;
+    const pixels = await sharp(await readFile(new URL(`art-source/urban-warfare/path-kit/${name}.png`, root))).ensureAlpha().raw().toBuffer();
+    assert.deepEqual(kit[`samples/${name}.rgba`], new Uint8Array(pixels), 'Runtime must use the exact prepared path pixels');
   }
   for (const [i, tree] of ['t01', 't03'].entries())
     assert.deepEqual(kit[`art/winter-tree-${i}.win`], new Uint8Array(await readFile(new URL(`mods/ca/bits/winter/${tree}.win`, root))));

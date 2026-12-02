@@ -6,6 +6,7 @@ export interface UrbanAccessProbe {
   road: [number, number];
   entrance: [number, number];
   corridor: [number, number][];
+  waypoints?: [number, number][];
 }
 
 // Diagnostic only. Public map generation must never spawn these units.
@@ -19,12 +20,16 @@ export function urbanAccessProbes(plan: CityPlan, maximum = 4, preferredAssets: 
   const result: UrbanAccessProbe[] = [];
   const families = new Set<string>();
   const preferred = new Set(preferredAssets);
-  const candidates = [...plan.objects].sort((a, b) => Number(!preferred.has(a.asset)) - Number(!preferred.has(b.asset)));
+  const isPark = (o: CityPlan['objects'][number]) => !!o.access && plan.subBlocks.some(z => z.use === 'park' && o.u >= z.left && o.u < z.right && o.v >= z.top && o.v < z.bottom);
+  const candidates = [...plan.objects].sort((a, b) => Number(isPark(b)) - Number(isPark(a)) || Number(!preferred.has(a.asset)) - Number(!preferred.has(b.asset)));
+  let parkProbes = 0;
   for (const object of candidates) {
-    if (!object.entrance || object.civicRole || object.district === 'industrial' || object.asset === 'soviet-district-bank' ||
-      families.has(object.asset) || roadAt(plan, ...object.entrance)) continue;
-    const queue: [number, number][] = [object.entrance];
-    const parents = new Map<string, [number, number] | null>([[key(...object.entrance), null]]);
+    const park = isPark(object);
+    const target = park ? object.access : object.entrance;
+    if (!target || (park && parkProbes >= Math.ceil(maximum / 2)) || object.civicRole || object.district === 'industrial' || object.asset === 'soviet-district-bank' ||
+      families.has(object.asset) || roadAt(plan, ...target)) continue;
+    const queue: [number, number][] = [target];
+    const parents = new Map<string, [number, number] | null>([[key(...target), null]]);
     let road: [number, number] | undefined;
     for (let i = 0; i < queue.length && i < 128; i++) {
       const [u, v] = queue[i];
@@ -39,7 +44,7 @@ export function urbanAccessProbes(plan: CityPlan, maximum = 4, preferredAssets: 
     if (!road) continue;
     const path: [number, number][] = [];
     for (let point: [number, number] | null = road; point; point = parents.get(key(...point))!) path.push(point);
-    if (path.length < 3 || path.length > 7 || path.some(p => used.has(key(...p)))) continue;
+    if (path.length < 3 || path.length > (park ? 16 : 7) || path.some(p => used.has(key(...p)))) continue;
     // Include nearby branches of the same lane for native diagonal cornering,
     // but no off-network cells or distant street detours.
     const corridor = plan.walkways.filter(p => !blocked.has(key(...p)) && !used.has(key(...p)) &&
@@ -47,7 +52,12 @@ export function urbanAccessProbes(plan: CityPlan, maximum = 4, preferredAssets: 
     if (!corridor.some(p => key(...p) === key(...road!))) corridor.push(road);
     for (const p of corridor) used.add(key(...p));
     families.add(object.asset);
-    result.push({ id: `urban.generated.alley-probe.${result.length}`, asset: object.asset, road, entrance: object.entrance, corridor });
+    // Open parks AND shared residential courts are traversable: an unconstrained
+    // shortest route may legitimately shortcut the painted lane. Adjacent native
+    // waypoints test that the actual lane works without invisible blockers or
+    // widening the declared corridor to hide an inaccessible entrance.
+    result.push({ id: `urban.generated.alley-probe.${result.length}`, asset: object.asset, road, entrance: target, corridor, waypoints: path });
+    if (park) parkProbes++;
     if (result.length === maximum) break;
   }
   return result;

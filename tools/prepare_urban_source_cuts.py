@@ -2,6 +2,8 @@
 
 Only source pixels and binary masks are allowed. Optional repairs copy bounded
 source patches at 1:1 density without blending, recoloring, rotation or mirroring.
+Explicitly user-approved pixel_scale derivatives use nearest-neighbour only;
+all existing cuts remain native-density by default.
 Outputs are development assets, not registered actors or a finished urban kit.
 """
 from collections import deque
@@ -18,6 +20,32 @@ OUTPUT = ART / 'cutouts'
 SOURCE_HASHES = json.loads((ART / 'source-hashes.json').read_text(encoding='utf-8'))
 CUTS = [spec for path in sorted(ART.glob('source-cuts*.json'))
         for spec in json.loads(path.read_text(encoding='utf-8'))]
+# Reviewed masks are expressed against a pinned, archived cutout rectangle, then
+# converted to original source coordinates. Every preparer uses this same mask;
+# no runtime filename override or destructive modification of supplied art.
+ALPHA_MASKS_PATH = ART / 'source-alpha-masks.json'
+if ALPHA_MASKS_PATH.exists():
+    alpha_masks = json.loads(ALPHA_MASKS_PATH.read_text(encoding='utf-8'))
+    for spec in CUTS:
+        if spec['id'] not in alpha_masks:
+            continue
+        correction = alpha_masks[spec['id']]
+        x, y = correction['reference_crop'][:2]
+        if 'polygon' in correction:
+            spec['alpha_keep_polygon'] = [[u+x,v+y] for u,v in correction['polygon']]
+        spec['exclude'] = spec.get('exclude', []) + [
+            [[u+x,v+y] for u,v in hole] for hole in correction.get('exclude', [])]
+        if 'transparent_rgb' in correction:
+            spec['transparent_rgb'] = spec.get('transparent_rgb', []) + correction['transparent_rgb']
+        for field in ('ground', 'site_size', 'exterior_background'):
+            if field in correction:
+                spec[field] = correction[field]
+        if correction.get('keep_largest_component'):
+            spec['keep_largest_component'] = True
+        if spec['category'] in ('building', 'building-group'):
+            original_width = correction['reference_crop'][2] - correction['reference_crop'][0]
+            spec['footprint_size'] = [2, 2] if original_width >= 150 else [1, 1]
+        spec['alpha_review'] = correction['notes']
 
 
 def source_image(name):
@@ -91,6 +119,10 @@ def extract(spec):
     ImageDraw.Draw(mask).polygon([tuple(p) for p in spec['polygon']], fill=255)
     for hole in spec.get('exclude', []):
         ImageDraw.Draw(mask).polygon([tuple(p) for p in hole], fill=0)
+    if 'alpha_keep_polygon' in spec:
+        keep = Image.new('L', reference.size)
+        ImageDraw.Draw(keep).polygon([tuple(p) for p in spec['alpha_keep_polygon']], fill=255)
+        mask = ImageChops.multiply(mask, keep)
     masked = reference.copy()
     masked.putalpha(ImageChops.multiply(reference.getchannel('A'), mask))
     if 'exterior_background' in spec:
@@ -103,6 +135,12 @@ def extract(spec):
             not (0 <= nx < masked.width and 0 <= ny < masked.height)
             or not pixels[nx, ny][3]
             for nx, ny in [(x-1,y),(x+1,y),(x,y-1),(x,y+1)]))
+        # Explicit reviewed seeds handle matte visible through enclosed frame gaps.
+        for point in spec.get('background_seeds', []):
+            point = tuple(point)
+            if point not in candidates:
+                raise ValueError(f'Background seed is not a declared matte color: {point}')
+            queue.append(point)
         while queue:
             point = queue.popleft()
             if point not in candidates:
@@ -120,11 +158,40 @@ def extract(spec):
         # e.g. paint without its surrounding asphalt. This only removes alpha.
         allowed = {tuple(rgb) for rgb in spec['retain_rgb']}
         masked.putdata([p if p[:3] in allowed else (*p[:3],0) for p in masked.getdata()])
+    if spec.get('keep_largest_component'):
+        # Only explicitly reviewed, single continuous objects (e.g. a vehicle).
+        # Remove disconnected backdrop speckles, never repaint edge pixels.
+        alpha = masked.getchannel('A')
+        remaining = {(x,y) for y in range(masked.height) for x in range(masked.width) if alpha.getpixel((x,y))}
+        largest = set()
+        while remaining:
+            component = {remaining.pop()}
+            queue = deque(component)
+            while queue:
+                x,y = queue.popleft()
+                for dx in (-1,0,1):
+                    for dy in (-1,0,1):
+                        point = (x+dx,y+dy)
+                        if point in remaining:
+                            remaining.remove(point); component.add(point); queue.append(point)
+            if len(component) > len(largest): largest = component
+        alpha.putdata([255 if (x,y) in largest else 0 for y in range(masked.height) for x in range(masked.width)])
+        masked.putalpha(alpha)
     bounds = masked.getbbox()
     assert bounds is not None
+    scale = spec.get('pixel_scale', 1)
+    if scale != 1:
+        if scale not in (.25, .5) or not spec.get('scale_approval'):
+            raise ValueError('Downsampling requires an explicitly approved nearest-neighbour scale')
+        # Align the source crop to eighths so the approved ratios produce exact
+        # integer dimensions and anchors, without an implicit second resampling.
+        bounds = (bounds[0]//8*8, bounds[1]//8*8,
+                  (bounds[2]+7)//8*8, (bounds[3]+7)//8*8)
     cut = masked.crop(bounds)
     for got, expected in zip(cut.getdata(), reference.crop(bounds).getdata()):
         assert got[3] == 0 or got == expected
+    if scale != 1:
+        cut = cut.resize((int(cut.width*scale), int(cut.height*scale)), Image.Resampling.NEAREST)
     return cut, bounds, sources
 
 
@@ -144,13 +211,13 @@ def prepare():
         if 'source_corners' in spec.get('foundation', {}):
             metadata['foundation'] = dict(spec['foundation'], coordinates='cutout-pixels',
                 review=spec['foundation'].get('notes', 'Source-space base review; hidden rear closure inferred.'),
-                corners=[[x-bounds[0], y-bounds[1]] for x, y in spec['foundation']['source_corners']])
+                corners=[[(x-bounds[0])*spec.get('pixel_scale',1), (y-bounds[1])*spec.get('pixel_scale',1)] for x, y in spec['foundation']['source_corners']])
         records.append(dict(metadata, source_sha256=sources[spec['source']], sources=sources,
-                            crop=list(bounds), ground_in_cutout=[spec['ground'][0]-bounds[0],
-                                                               spec['ground'][1]-bounds[1]],
+                            crop=list(bounds), ground_in_cutout=[(spec['ground'][0]-bounds[0])*spec.get('pixel_scale',1),
+                                                               (spec['ground'][1]-bounds[1])*spec.get('pixel_scale',1)],
                             size=list(cut.size), output=output.relative_to(ROOT).as_posix(),
                             status='source-cut-only; runtime placement and footprint pending'))
-    (ART / 'cutout-catalog.json').write_text(json.dumps(records, indent=2) + '\n', encoding='utf-8')
+    (ART / 'cutout-catalog.json').write_text(json.dumps(records, indent=2) + '\n', encoding='utf-8', newline='\n')
     # Review native pixels at integer enlargement on light AND dark backgrounds.
     review = ART / 'reviews/current'
     review.mkdir(parents=True, exist_ok=True)

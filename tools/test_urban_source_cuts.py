@@ -25,6 +25,10 @@ class UrbanSourceCutsTests(unittest.TestCase):
                 reference, sources = source_reference(record)
                 self.assertEqual(sources, record['sources'])
                 source = reference.crop(record['crop'])
+                scale = record.get('pixel_scale', 1)
+                if scale != 1:
+                    self.assertTrue(record.get('scale_approval'))
+                    source = source.resize((int(source.width*scale), int(source.height*scale)), Image.Resampling.NEAREST)
                 cut = Image.open(ROOT / record['output']).convert('RGBA')
                 self.assertEqual(cut.size, source.size)
                 self.assertEqual(list(cut.size), record['size'])
@@ -33,7 +37,13 @@ class UrbanSourceCutsTests(unittest.TestCase):
                     if pixel[3]:
                         self.assertEqual(pixel, original)
                 x, y = record['ground_in_cutout']
-                self.assertTrue(0 <= x < cut.width and 0 <= y < cut.height)
+                self.assertEqual([x/scale+record['crop'][0], y/scale+record['crop'][1]], record['ground'])
+                if record.get('alpha_review') and record.get('footprint_size'):
+                    # Preserve the original actor anchor even when its removed
+                    # forecourt lies below the newly tightened image bounds.
+                    self.assertTrue(0 <= record['ground'][0] < reference.width and 0 <= record['ground'][1] < reference.height)
+                else:
+                    self.assertTrue(0 <= x < cut.width and 0 <= y < cut.height)
 
     def test_reproducible_cutouts(self):
         for spec in CUTS:
@@ -108,12 +118,17 @@ class UrbanSourceCutsTests(unittest.TestCase):
                     y = round(96 + dy*step/64)
                     self.assertEqual(canvas.getpixel((x,y)),255,(bit,step,side))
 
-    def test_reconstructed_fountains_and_new_winter_bench(self):
+    def test_retired_winter_scenes_preserve_original_ground_and_fountains_are_independent(self):
         cuts = ROOT/'art-source/urban-warfare/cutouts'
         for name in ['urban-court-small-fountain-round', 'urban-court-small-fountain-tiered', 'urban-court-small-winter-seat',
                      'urban-court-small-picnic', 'urban-court-small-winter-shrubs']:
             with self.subTest(asset=name):
                 im = Image.open(cuts/(name+'.png')).convert('RGBA')
+                if 'fountain' in name:
+                    self.assertLess(im.width, 64, 'Keep basin, not the 128-pixel ground diamond')
+                    self.assertLess(im.height, 48)
+                    self.assertEqual(im.getpixel((0,0))[3], 0)
+                    continue
                 tall = name.endswith('winter-seat')
                 self.assertEqual(im.size, (128,94 if tall else 64))
                 center_y = 62 if tall else 32

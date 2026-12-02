@@ -1,0 +1,80 @@
+--- a/engine/OpenRA.Mods.AS/Activities/UnloadGarrison.cs
++++ b/engine/OpenRA.Mods.AS/Activities/UnloadGarrison.cs
+@@ -55,10 +55,18 @@
+ 		{
+ 			var pos = passenger.Trait<IPositionable>();
+ 
+-			return garrison.CurrentAdjacentCells()
++			var exit = garrison.CurrentAdjacentCells()
+ 				.Shuffle(self.World.SharedRandom)
+ 				.Select(c => ((CPos Cell, SubCell SubCell)?)(c, pos.GetAvailableSubCell(c)))
+ 				.FirstOrDefault(s => s.Value.SubCell != SubCell.Invalid);
++			if (exit == null)
++			{
++				// The first evacuees must not trap the rest of the squad.
++				self.NotifyBlocker(BlockedExitCells(passenger));
++				QueueChild(new Wait(10));
++			}
++
++			return exit;
+ 		}
+ 
+ 		IEnumerable<CPos> BlockedExitCells(Actor passenger)
+@@ -102,7 +110,6 @@
+ 					inu.Unloading(self);
+ 
+ 				var actor = garrison.Peek();
+-				var spawn = self.CenterPosition;
+ 				var pos = actor.Trait<IPositionable>();
+ 
+ 				var exitSubCell = ChooseExitSubCell(actor);
+@@ -118,11 +125,9 @@
+ 					if (actor.Disposed)
+ 						return;
+ 
+-					var move = actor.Trait<IMove>();
+-
+-
++					// SetPosition synchronizes the occupied cell AND visual position.
++					// Resetting the centre to the building stranded the unit inside it.
+ 					pos.SetPosition(actor, exitSubCell.Value.Cell, exitSubCell.Value.SubCell);
+-					pos.SetCenterPosition(actor, spawn);
+ 
+ 					actor.CancelActivity();
+ 					w.Add(actor);
+@@ -131,6 +136,9 @@
+ 
+ 			if (!unloadAll || !garrison.CanUnload())
+ 			{
++				if (unloadAll && garrison.Info.RetryBlockedUnload && !garrison.IsEmpty())
++					return false;
++
+ 				if (garrison.Info.AfterUnloadDelay > 0)
+ 					QueueChild(new Wait(garrison.Info.AfterUnloadDelay, false));
+ 
+--- a/engine/OpenRA.Mods.AS/Traits/Garrisonable.cs
++++ b/engine/OpenRA.Mods.AS/Traits/Garrisonable.cs
+@@ -57,6 +57,9 @@
+ 
+ 		[Desc("Delay (in ticks) before unloading the first passenger.")]
+ 		public readonly int BeforeUnloadDelay = 8;
++
++		[Desc("Keep an unload request pending while exits are blocked. Intended for fixed urban garrisons.")]
++		public readonly bool RetryBlockedUnload = false;
+ 
+ 		[Desc("Delay (in ticks) before continuing after unloading a passenger.")]
+ 		public readonly int AfterUnloadDelay = 25;
+@@ -221,9 +224,12 @@
+ 		{
+ 			if (order.OrderString == "Unload")
+ 			{
+-				if (!order.Queued && !CanUnload())
++				if (IsEmpty() || (!order.Queued && !CanUnload() && !Info.RetryBlockedUnload))
+ 					return;
+ 
++				// An immediate unload must not wait behind a persistent attack.
++				if (!order.Queued)
++					self.CancelActivity();
+ 				self.QueueActivity(new UnloadGarrison(self, Info.LoadRange));
+ 			}
+ 		}

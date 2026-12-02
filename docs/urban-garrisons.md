@@ -6,6 +6,15 @@ CLI review exports remain 8/12. Final balance and stress performance are not cer
 
 ## Current implementation
 
+**Latest evacuation correction:** [urban-exits-and-banks.md](urban-exits-and-banks.md).
+The former test missed physical positioning after unloading. A new baseline test
+reproduced infantry centred inside the house despite an assigned exit cell. The
+registered engine fix preserves the free exit position, interrupts previous activity,
+retries blocked Urban exits and nudges idle evacuees so the whole squad can leave.
+Six-person native evacuation, blocked/unblocked exits without another click and
+subsequent movement now pass. The real evacuation action remains visible even when
+optional tooltip statistics are disabled.
+
 - Map-local Urban Rifle/Flame/Rocket infantry can enter ordinary civilian buildings
   through AS Garrisoner/Garrisonable. Six occupants; only normal primary/secondary
   weapons, no mounted/bunker damage or range bonus. Fire/police service sites and

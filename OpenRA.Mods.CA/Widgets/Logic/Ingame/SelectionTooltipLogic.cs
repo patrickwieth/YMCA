@@ -47,7 +47,9 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 		{
 			this.world = world;
 			this.widget = widget;
-			widget.IsVisible = () => Game.Settings.Game.SelectionTooltip && !Game.Settings.Debug.PerfText;
+			// Hiding optional statistics must not hide the only income-building
+			// evacuation action (also used for your troops inside an enemy building).
+			widget.IsVisible = () => (Game.Settings.Game.SelectionTooltip && !Game.Settings.Debug.PerfText) || urbanEvacuate.IsVisible();
 			originalDescLabelHeight = -1;
 			iconMargin = -1;
 

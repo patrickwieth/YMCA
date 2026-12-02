@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zipSync, strToU8 } from 'fflate';
 import sharp from 'sharp';
@@ -14,6 +14,21 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const art = resolve(root, 'art-source/urban-warfare');
 const out = resolve(root, 'mods/ca/development-maps/urban-river-lab.oramap');
 const publicOut = resolve(root, 'mods/ca/maps/soviet-winter-city-dev.oramap');
+async function publish(path: string, bytes: Uint8Array) {
+  let previous: Buffer | undefined;
+  try { previous = await readFile(path); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (previous && !previous.equals(Buffer.from(bytes))) {
+    const name = `${basename(path, '.oramap')}-archive-${createHash('sha256').update(previous).digest('hex').slice(0, 16)}.oramap`;
+    // Retain exact historical packages/UIDs in the engine's map search folder.
+    await writeFile(resolve(dirname(path), name), previous, { flag: 'wx' }).catch(async (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EEXIST') throw error;
+      assert.deepEqual(await readFile(resolve(dirname(path), name)), previous, 'Archive collision');
+    });
+  }
+  await writeFile(path, bytes);
+}
 const width = 40, height = 64;
 const bounds = [10, 12, 23, 40];
 const offset = [28, -14];
@@ -195,7 +210,7 @@ files['urban-rules.yaml'] = strToU8(rules);
 files['urban-sequences.yaml'] = strToU8(sequences);
 files['map.png'] = await sharp(await readFile(resolve(art, 'river-study/urban-river-preview.png'))).resize({ width: 256 }).png().toBuffer();
 await mkdir(dirname(out), { recursive: true });
-await writeFile(out, zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) }));
+await publish(out, zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) }));
 // User-facing exploration map: normal System map folder + Lobby visibility.
 // Keep diagnostics in the hidden sibling, never commandeer the player's units.
 const publicRules = rules.replace(/\tPlateauMovementProbe:\n(?:\t\t[^\n]*\n)+/g, '')
@@ -210,7 +225,7 @@ const publicFiles = { ...files,
   'urban-rules.yaml': strToU8(publicRules),
 };
 await mkdir(dirname(publicOut), { recursive: true });
-await writeFile(publicOut, zipSync(publicFiles, { level: 6, mtime: new Date(2000, 0, 1) }));
+await publish(publicOut, zipSync(publicFiles, { level: 6, mtime: new Date(2000, 0, 1) }));
 const occupationFiles = { ...files,
   'map.yaml': strToU8(yaml.replace('Urban River Native Development Lab', 'Urban Occupation Acceptance Lab')
     .replace('Name: Creeps\n', 'Name: Creeps\n\t\tEnemies: Multi0\n')
@@ -221,7 +236,7 @@ const occupationFiles = { ...files,
     .replace(/^(URBAN\.PROBE\.\d+:\n)/gm, '$1\tAutoTarget:\n\t\tInitialStance: HoldFire\n\t\tInitialStanceAI: HoldFire\n') +
     'URBAN.EXIT-BLOCKER:\n\tInherits: URBAN.PROBE.0\n\t-PlateauMovementProbe:\n\tAutoTarget:\n\t\tInitialStance: HoldFire\n\t\tInitialStanceAI: HoldFire\n'),
 };
-await writeFile(resolve(root, 'mods/ca/development-maps/urban-occupation-lab.oramap'), zipSync(occupationFiles, { level: 6, mtime: new Date(2000, 0, 1) }));
+await publish(resolve(root, 'mods/ca/development-maps/urban-occupation-lab.oramap'), zipSync(occupationFiles, { level: 6, mtime: new Date(2000, 0, 1) }));
 await writeFile(resolve(art, 'river-study/native-map-report.json'), JSON.stringify({
   status: 'Native sandbox package; runtime acceptance must be run separately', map: out.slice(root.length + 1).replaceAll('\\', '/'),
   groundLayerSha256: createHash('sha256').update(await readFile(resolve(art, 'river-study/ground-layer.png'))).digest('hex'),

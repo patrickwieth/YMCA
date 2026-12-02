@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { generateCity, waterAt, cityPoint, type CityPlan } from './CityGenerator.js';
 const root = resolve('../..');
-const engine = resolve(root, 'engine');
+// Allow a fresh isolated build without touching a running user's binaries.
+const engine = resolve(process.argv[2] ?? resolve(root, 'engine'));
 const output = await mkdtemp(join(tmpdir(), 'ymca-urban-runtime-matrix-'));
 const catalog = JSON.parse(await readFile(resolve(root, 'art-source/urban-warfare/cutout-catalog.json'), 'utf8'));
 function run(players: number, seed: number, folder: string, exportMap: boolean) {
@@ -19,6 +20,11 @@ function run(players: number, seed: number, folder: string, exportMap: boolean) 
   assert(result.stdout.includes(`Generated Urban seed ${seed}`), result.stdout);
 }
 for (let players = 2; players <= 16; players++) { run(players, 731, join(output, `plan-${players}`), false); console.log(`${players} players: native planner passed`); }
+const regressionSeeds = [3189639203, 3598497569];
+for (const players of [2, 3, 4]) for (const seed of regressionSeeds) {
+  run(players, seed | 0, join(output, `income-regression-${players}-${seed}`), false);
+  console.log(`${players} players: narrow-work-parcel seed ${seed} passed natively`);
+}
 const hashes: Record<string, string> = {};
 for (const players of [3, 16]) {
   const seed = players === 3 ? -123455 : -123456;
@@ -69,4 +75,4 @@ for (const [players, seed] of [[8, 1], [12, 42]]) {
 }
 const review = resolve(root, 'art-source/urban-warfare/generated/runtime-matrix');
 await mkdir(review, { recursive: true });
-await writeFile(join(review, 'acceptance.json'), JSON.stringify({ passed: true, output, nativePlayerCounts: Array.from({ length: 15 }, (_, i) => i + 2), deterministicArchiveHashes: hashes, groundPixelParity: groundParity, scope: 'Native embedded planner for 2–16; exact layout parity with TypeScript and two byte-identical exports each for 3 and 16 players, signed seeds -123455 (reflected 3P) and -123456 (16P), including native water/quay parity. UI/game-start evidence is separate.' }, null, 2) + '\n');
+await writeFile(join(review, 'acceptance.json'), JSON.stringify({ passed: true, output, narrowWorkParcelRegressionSeeds: regressionSeeds, nativePlayerCounts: Array.from({ length: 15 }, (_, i) => i + 2), deterministicArchiveHashes: hashes, groundPixelParity: groundParity, scope: 'Native embedded planner for 2–16; exact layout parity with TypeScript and two byte-identical exports each for 3 and 16 players, signed seeds -123455 (reflected 3P) and -123456 (16P), including native water/quay parity. UI/game-start evidence is separate.' }, null, 2) + '\n');

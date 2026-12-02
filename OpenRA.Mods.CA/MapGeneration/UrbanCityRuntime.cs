@@ -30,6 +30,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 		}
 		internal sealed class Block { public int Left, Right, Top, Bottom; public string District; }
 		internal sealed class Street { public string Axis, Tier; public int Fixed, Start, End; }
+		internal sealed class SubBlock { public int Left, Right, Top, Bottom; public string Use; }
 		internal sealed class Tree { public int U, V, Variant; }
 		internal sealed class Service { public string Role; public int ObjectIndex; public int[][] Driveway, RoadConnection; }
 		internal sealed class Layout
@@ -39,10 +40,12 @@ namespace OpenRA.Mods.CA.MapGeneration
 			public uint Seed;
 			public int[] Columns, Rows, Crossings, RiverReach;
 			public int[][] Starts, Resources, Walkways, CivicAprons, Gardens;
+			public double[][] RuralDirtPatches = Array.Empty<double[]>(), RuralTracks = Array.Empty<double[]>();
 			public Street[] Streets;
 			public Tree[] Trees;
 			public Item[] Objects;
 			public Block[] Blocks;
+			public SubBlock[] SubBlocks = Array.Empty<SubBlock>();
 			public Service[] Services;
 			public string[] MissingServiceArt;
 			[JsonIgnore] public string SourceJson;
@@ -60,7 +63,8 @@ namespace OpenRA.Mods.CA.MapGeneration
 				using var stream = typeof(UrbanCityRuntime).Assembly.GetManifestResourceStream("OpenRA.Mods.CA.MapGeneration.UrbanRuntime.kit.zip")
 					?? throw new InvalidDataException("Missing embedded Urban runtime kit. Run prepare-urban-runtime before building.");
 				using var bytes = new MemoryStream(); stream.CopyTo(bytes);
-				Fingerprint = Convert.ToHexString(SHA256.HashData(bytes.ToArray())).ToLowerInvariant();
+				using var sha256 = SHA256.Create();
+				Fingerprint = BitConverter.ToString(sha256.ComputeHash(bytes.ToArray())).Replace("-", "").ToLowerInvariant();
 				bytes.Position = 0;
 				using var archive = new ZipArchive(bytes, ZipArchiveMode.Read);
 				Files = new Dictionary<string, byte[]>(StringComparer.Ordinal);

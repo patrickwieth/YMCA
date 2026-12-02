@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import sharp, { type Region } from 'sharp';
 import { cityMapPreview } from './CityMapPreview.js';
-import { generateCity, key, validateCity, waterAt, roadAt, riverCenterAt, urbanRiverReach, urbanAt, cityPoint, type CityAsset, type CityObject } from './CityGenerator.js';
-import { bridgeAbutmentAt, diamondSample, groundLayerDepth, winterSnowAt } from './UrbanGroundGeometry.js';
+import { generateCity, key, validateCity, waterAt, roadAt, riverCenterAt, urbanRiverReach, urbanAt, cityPoint, type CityAsset, type CityObject, residentialIncomeAssets } from './CityGenerator.js';
+import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask, ruralRoadHalfWidth } from './UrbanGroundGeometry.js';
 import { civilianGarrisonRules, civilianGarrisonInheritance, civilianBotRules, bankNeighborhoodRules } from './UrbanGarrisons.js';
 import { urbanAccessProbes } from './UrbanAccessProbes.js';
 
@@ -15,7 +15,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const seed = Number(process.argv[2] ?? 1);
 const players = Number(process.argv[3] ?? 8);
 const reviewOnly = process.argv.includes('--review');
-if (players !== 8 && players !== 12) throw new Error('Usage: npm run generate-city -- <uint32 seed> <8|12>');
+if (!Number.isInteger(players) || players < 2 || players > 16) throw new Error('Usage: npm run generate-city -- <uint32 seed> <2..16>');
 interface Cut extends CityAsset { output: string; ground_in_cutout: [number, number] }
 const catalogBytes = await readFile(resolve(root, 'art-source/urban-warfare/cutout-catalog.json'));
 const catalog: Cut[] = JSON.parse(catalogBytes.toString());
@@ -45,21 +45,33 @@ const art = 'art-source/urban-warfare';
 const snow = await pixels(`${art}/road-core/snow-from-sand.png`, { left: 48, top: 24, width: 32, height: 16 });
 const water = await pixels('mods/ca/bits/terrain/rubberduck/water_v01.png', { left: 320, top: 160, width: 128, height: 64 });
 const asphalt = await pixels('mods/ca/bits/misc/buildings/Isometric_pixel_art_...-836660322-0.png', { left: 113, top: 113, width: 8, height: 8 });
+// Reviewed darker worn-road tone from the same donor, not invented RGB noise.
+const asphaltRepair = await pixels('mods/ca/bits/misc/buildings/Isometric_pixel_art_...-836660322-0.png', { left: 139, top: 100, width: 1, height: 1 });
 const dirt = await pixels('mods/ca/bits/terrain/rubberduck/dirt_a_base.png', { left: 48, top: 24, width: 32, height: 16 });
-const yard = await pixels(`${art}/road-core/asphalt-source-plane.png`);
+const farmEarth = await pixels('mods/ca/bits/terrain/rubberduck/dirt_a_base.png', { left: 0, top: 0, width: 128, height: 64 });
+const farmEarthAlt = await pixels('mods/ca/bits/terrain/rubberduck/dirt_a_base.png', { left: 256, top: 0, width: 128, height: 64 });
+// Existing source cobbles give work yards a material surface, not a flat
+// dark asphalt silhouette. No recolouring or procedural noise.
+const yard = await pixels(`${art}/cutouts/urban-ground-quay-paving.png`);
 const paving = await pixels('mods/ca/bits/misc/buildings/__Isometric_pixel_ar...-896650355-0.png');
 const dirtFall = await pixels(`${art}/cutouts/urban-ground-dirt-fall.png`);
 const dirtRise = await pixels(`${art}/cutouts/urban-ground-dirt-rise.png`);
 const civicPaving = await pixels(`${art}/cutouts/urban-ground-civic-paving.png`);
 const quayPaving = await pixels(`${art}/cutouts/urban-ground-quay-paving.png`);
+const pathCuts: Record<string, Awaited<ReturnType<typeof pixels>>> = {};
+for (const style of ['footpath', 'alley']) for (let mask = 0; mask < 16; mask++) {
+  const name = `${style}-${mask.toString(16).padStart(2, '0')}`;
+  pathCuts[name] = await pixels(`${art}/path-kit/${name}.png`);
+}
 let sequences = '', rules = '', actors = '', actorCount = 0;
 function actor(type: string, u: number, v: number, owner = 'Neutral') {
   actors += `\tActor${actorCount++}: ${type}\n\t\tOwner: ${owner}\n\t\tLocation: ${coord(u, v)}\n`;
 }
-function sprite(id: string, filename: string, imageOffset: [number, number], body: string, z = 0, palette = 'terrain') {
+function sprite(id: string, filename: string, imageOffset: [number, number], body: string, z = 0, palette = 'terrain', scale = 1) {
   rules += `${id.toUpperCase()}:\n\tAlwaysVisible:\n${body}\tRenderSprites:\n\t\tImage: ${id}\n\t\tPalette: ${palette}\n\tWithSpriteBody:\n\tBodyOrientation:\n\t\tQuantizedFacings: 1\n`;
-  sequences += `${id}:\n\tidle:\n\t\tFilename: ${filename}\n\t\tLength: 1\n\t\tOffset: ${imageOffset.join(',')}\n\t\tZOffset: ${z}\n`;
+  sequences += `${id}:\n\tidle:\n\t\tFilename: ${filename}\n\t\tLength: 1\n\t\tOffset: ${imageOffset.join(',')}\n\t\tZOffset: ${z}\n\t\tScale: ${scale}\n`;
 }
+const snowAccess = new Set(plan.walkways.filter(([u,v]) => !roadAt(plan,u,v) && industrialSnowEdge(plan.blocks,u,v)).map(p => key(...p)));
 const pads = new Map<string, 'village' | 'city' | 'paving' | 'snow' | 'court'>();
 // Urban residual space has a designed courtyard surface, not bare snow. Whole
 // native park/parking sites sit on this surface, with clear circulation between.
@@ -69,20 +81,32 @@ for (const block of plan.blocks) {
     pads.set(key(u, v), block.district === 'residential' ? 'court' : 'city');
   }
 }
+for (const z of plan.subBlocks.filter(z => z.use === 'civic'))
+  for (let u=z.left;u<z.right;u++) for (let v=z.top;v<z.bottom;v++) pads.set(key(u,v),'snow');
+for (const [left, top, right, bottom] of plan.gardens)
+  for (let u = left; u < right; u++) for (let v = top; v < bottom; v++) pads.set(key(u, v), 'snow');
 for (const [left, top, right, bottom] of plan.civicAprons)
   for (let u = left; u < right; u++) for (let v = top; v < bottom; v++) pads.set(key(u, v), 'court');
-for (const [left, top, right, bottom] of plan.gardens)
-  for (let u = left; u < right; u++) for (let v = top; v < bottom; v++) pads.set(key(u, v), 'court');
-for (const o of plan.objects.filter(o => o.entrance)) {
-  const margin = o.district === 'industrial' ? 1 : 0;
-  for (let u = o.u - margin; u < o.u + o.width + margin; u++) for (let v = o.v - margin; v < o.v + o.height + margin; v++) if (!pads.has(key(u, v))) pads.set(key(u, v), o.district === 'village' ? 'village' : 'city');
-  if (!pads.has(key(...o.entrance!))) pads.set(key(...o.entrance!), o.district === 'village' ? 'village' : 'city');
+for (const o of plan.objects.filter(o => o.entrance && o.district !== 'village')) {
+  const margin = 0;
+  for (let u = o.u - margin; u < o.u + o.width + margin; u++) for (let v = o.v - margin; v < o.v + o.height + margin; v++) if (!pads.has(key(u, v)) || pads.get(key(u,v)) === 'snow') pads.set(key(u, v), o.district === 'industrial' ? 'city' : 'court');
+  if (!pads.has(key(...o.entrance!)) && !snowAccess.has(key(...o.entrance!))) pads.set(key(...o.entrance!), o.district === 'village' ? 'village' : 'city');
 }
 const formalPavingCells = new Set<string>();
-for (const [left, top, right, bottom] of [...plan.civicAprons, ...plan.gardens])
+for (const [left, top, right, bottom] of plan.civicAprons)
   for (let u = left; u < right; u++) for (let v = top; v < bottom; v++) formalPavingCells.add(key(u, v));
+const clearedSnowCells = new Set([
+  ...plan.services.flatMap(s => [...s.driveway, ...s.roadConnection]),
+  ...plan.objects.filter(o => o.asset.startsWith('urban-service-')).map(o => [o.u, o.v]),
+].map(([u, v]) => key(u, v)));
+const doorLinks = new Map<string, number>();
+for (const o of plan.objects.filter(o => o.entrance)) {
+  const k = key(...o.entrance!);
+  doorLinks.set(k, (doorLinks.get(k) ?? 0) | doorLinkMask(o.u, o.v, o.width, o.height, ...o.entrance!));
+}
 const resources = new Set(plan.resources.map(([u, v]) => key(u, v)));
-const walkways = new Set(plan.walkways.map(point => key(...point)));
+// Rendering only: keep the complete logical access graph and its movement checks.
+const walkways = new Set(plan.walkways.map(point => key(...point)).filter(k => !snowAccess.has(k)));
 const decals: { left: number; top: number; image: Awaited<ReturnType<typeof pixels>> }[] = [];
 const decalImages = new Map<string, Awaited<ReturnType<typeof pixels>>>();
 async function decal(asset: string, u: number, v: number) {
@@ -100,12 +124,19 @@ const avenueRows = plan.rows.filter(v => Math.abs(v - plan.river) === 3 || Math.
 for (const v of avenueRows.filter(v => v >= 12 && v <= n - 12)) for (let u = 12; u < n - 12; u += .5) {
   if (!roadAt(plan, u, v) || !urbanAt(plan, u, v)) continue;
   if (!plan.columns.some(column => Math.abs(u - column) < .7)) await decal('street-yellow-dash-fall', u, v);
-  if (Number.isInteger(u) && u % 3 === 0) await decal('bridge-asphalt-crack-a', u + .18, v + .16);
 }
 for (const u of plan.crossings) for (let v = 12; v < n - 12; v += .5) {
   if (Math.abs(v - plan.river) < 2 || !roadAt(plan, u, v) || !urbanAt(plan, u, v)) continue;
   if (!plan.rows.some(row => Math.abs(v - row) < .7)) await decal('street-yellow-dash-rise', u, v);
-  if (Number.isInteger(v) && v % 3 === 0) await decal('bridge-asphalt-crack-b', u + .18, v + .16);
+}
+// Irregular, seeded source wear on all asphalt streets, including the perimeter.
+// Keep supplied crack pixels, not synthesized RGB noise or a repeating 3-cell stamp.
+const worn=new Set<string>();
+for(const s of plan.streets) for(let t=Math.ceil(Math.max(0,s.start));t<=Math.min(n-1,s.end);t++) {
+  const u=s.axis==='u'?t:s.fixed, v=s.axis==='u'?s.fixed:t;
+  if(!urbanAt(plan,u,v) || waterAt(plan,u,v) || worn.has(key(u,v)) || !asphaltWear(seed,u,v)) continue;
+  await decal(s.axis==='u'?'bridge-asphalt-crack-a':'bridge-asphalt-crack-b',u+.12,v+.1);
+  worn.add(key(u,v));
 }
 // Batch ground into 8x8 native-cell chunks instead of thousands of per-cell actors.
 // The binary terrain remains real Water under bridges; chunks are nonblocking art only.
@@ -123,65 +154,183 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
     bin[19 + index * 3] = wet ? 0 : (mu * 13 + mv * 7 + seed) % 16;
     const hasResource = resources.has(key(u, v));
     if (hasResource) { bin[17 + count * 4 + index * 2] = 3; bin[18 + count * 4 + index * 2] = 12; }
-    const nearColumn = plan.streets.filter(s => s.axis === 'v' && v >= s.start && v <= s.end).sort((a, b) => Math.abs(a.fixed - u) - Math.abs(b.fixed - u))[0];
-    const nearRow = plan.streets.filter(s => s.axis === 'u' && u >= s.start && u <= s.end).sort((a, b) => Math.abs(a.fixed - v) - Math.abs(b.fixed - v))[0];
+    const nearColumn = plan.streets.filter(s => s.axis === 'v' && v >= s.start-1 && v <= s.end+1).sort((a, b) => Math.abs(a.fixed - u) - Math.abs(b.fixed - u) || (b.end-b.start)-(a.end-a.start))[0];
+    const nearRow = plan.streets.filter(s => s.axis === 'u' && u >= s.start-1 && u <= s.end+1).sort((a, b) => Math.abs(a.fixed - v) - Math.abs(b.fixed - v) || (b.end-b.start)-(a.end-a.start))[0];
     const rural = !urbanAt(plan, u, v);
     const crossing = plan.crossings.reduce((best, candidate) => Math.abs(candidate - u) < Math.abs(best - u) ? candidate : best);
     const pad = pads.get(key(u, v));
     const formalPaving = formalPavingCells.has(key(u, v));
+    const clearedSnow = clearedSnowCells.has(key(u, v));
+    const doorMask = doorLinks.get(key(u, v)) ?? 0;
+    const snowNeighbor = (a: number, b: number) => (!pads.has(key(a, b)) || pads.get(key(a, b)) === 'snow') &&
+      !(a >= riverLeft && a <= riverRight && Math.abs(Math.abs(b - plan.river) - 2) < .5) &&
+      !roadAt(plan, a, b) && !waterAt(plan, a, b);
+    const snowWest = snowNeighbor(u - 1, v), snowEast = snowNeighbor(u + 1, v);
+    const snowNorth = snowNeighbor(u, v - 1), snowSouth = snowNeighbor(u, v + 1);
+    const outerWest=snowWest&&!urbanAt(plan,u-1,v), outerEast=snowEast&&!urbanAt(plan,u+1,v);
+    const outerNorth=snowNorth&&!urbanAt(plan,u,v-1), outerSouth=snowSouth&&!urbanAt(plan,u,v+1);
+    const bareNeighbors: { u: number; v: number; pad: string }[] = [];
+    if (!pad || pad === 'snow') for (let a = u - 1; a <= u + 1; a++) for (let b = v - 1; b <= v + 1; b++) {
+      const neighborPad = pads.get(key(a, b));
+      // Working-yard paving stops at its parcel; keep the approved blending inside.
+      if (neighborPad && neighborPad !== 'snow' && !(neighborPad === 'city' && !pad) && !waterAt(plan, a, b)) bareNeighbors.push({ u: a, v: b, pad: neighborPad });
+    }
+    const safeRural = rural && !wet && !plan.starts.some(([x,y])=>Math.abs(x-u)<=5 && Math.abs(y-v)<=5) && !hasResource;
+    const farmPatches = safeRural ? (plan.ruralDirtPatches ?? []).filter(p=>Math.abs(p[0]-u)<=p[2]*1.3+.5 && Math.abs(p[1]-v)<=p[3]*1.3+.5) : [];
+    const farmTracks = safeRural ? (plan.ruralTracks ?? []).filter(p=>u>=Math.min(p[0],p[2])-1 && u<=Math.max(p[0],p[2])+1 && v>=Math.min(p[1],p[3])-1 && v<=Math.max(p[1],p[3])+1) : [];
     const walkway = walkways.has(key(u, v));
-    const westWalk = walkway && walkways.has(key(u - 1, v)), eastWalk = walkway && walkways.has(key(u + 1, v));
-    const northWalk = walkway && walkways.has(key(u, v - 1)), southWalk = walkway && walkways.has(key(u, v + 1));
+    const westWalk = walkway && (walkways.has(key(u - 1, v)) || !!(doorMask & 1)), eastWalk = walkway && (walkways.has(key(u + 1, v)) || !!(doorMask & 4));
+    const northWalk = walkway && (walkways.has(key(u, v - 1)) || !!(doorMask & 8)), southWalk = walkway && (walkways.has(key(u, v + 1)) || !!(doorMask & 2));
+    const pathMask = (westWalk ? 1 : 0) | (southWalk ? 2 : 0) | (eastWalk ? 4 : 0) | (northWalk ? 8 : 0);
+    const pathCut = pathCuts[`${pad === 'city' ? 'alley' : 'footpath'}-${pathMask.toString(16).padStart(2, '0')}`];
     for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
       if (Math.abs((x + .5 - 64) / 64) + Math.abs((y + .5 - 32) / 32) >= 1) continue;
       const du = (x + .5 - 64) / 128, dv = (y + .5 - 32) / 64;
       const pu = u + (plan.reflected ? -du : du) + dv;
       const pv = v + (plan.reflected ? du : -du) + dv;
-      const columnDistance = nearColumn && pv >= nearColumn.start - .5 && pv <= nearColumn.end + .5 ? Math.abs(pu - nearColumn.fixed) : Infinity;
-      const rowDistance = nearRow && pu >= nearRow.start - .5 && pu <= nearRow.end + .5 ? Math.abs(pv - nearRow.fixed) : Infinity;
-      const distance = Math.min(columnDistance, rowDistance);
+      const columnDistance = nearColumn && pv >= nearColumn.start - .75 && pv <= nearColumn.end + .75 ? Math.abs(pu - nearColumn.fixed) : Infinity;
+      const rowDistance = nearRow && pu >= nearRow.start - .75 && pu <= nearRow.end + .75 ? Math.abs(pv - nearRow.fixed) : Infinity;
+      const columnEnd = nearColumn ? Math.max(0, nearColumn.start - pv, pv - nearColumn.end) : 0;
+      const rowEnd = nearRow ? Math.max(0, nearRow.start - pu, pu - nearRow.end) : 0;
+      const distance = Math.min(columnEnd ? Math.sqrt(columnDistance * columnDistance + columnEnd * columnEnd) : columnDistance,
+        rowEnd ? Math.sqrt(rowDistance * rowDistance + rowEnd * rowEnd) : rowDistance);
+      const ruralWidth = rural ? ruralRoadHalfWidth(seed, pu, pv) : .29;
       const urbanBank = pu >= riverLeft && pu <= riverRight;
       const promenade = urbanBank && Math.abs(Math.abs(pv - plan.river) - 2) < .5;
-      const riverDistance = !urbanBank && Math.abs(pv - plan.river) < 8 ? Math.abs(pv - riverCenterAt(plan, pu)) : Infinity;
-      const naturalBank = riverDistance < 1.9;
+      const riverDistance = Math.abs(pv-plan.river)<8 ? Math.abs(pv-riverCenterAt(plan,pu)) : Infinity;
+      const bankWidth=riverDistance<4 ? riverBankWidth(seed,pu,pv) : .75;
+      const naturalBank = !urbanBank && riverDistance < 1.5+bankWidth;
       const abutment = urbanBank && bridgeAbutmentAt(plan.river, crossing, pu, pv);
       const visualWater = urbanBank ? wet && !abutment : riverDistance < 1.5;
       const arterial = (nearRow?.tier === 'arterial' && rowDistance < .62) || (nearColumn?.tier === 'arterial' && columnDistance < .62);
-      const footpath = walkway && (rural ?
-        ((Math.abs(pv - v) < .09 && (pu < u ? westWalk : eastWalk)) ||
-         (Math.abs(pu - u) < .09 && (pv < v ? northWalk : southWalk))) :
-        ((Math.abs(pv - v) < .26 || (pv < v ? northWalk : southWalk)) &&
-         (Math.abs(pu - u) < .26 || (pu < u ? westWalk : eastWalk))));
-      let material = visualWater ? water : naturalBank ? dirt : distance < (arterial ? .42 : .29) ? (rural ? dirt : asphalt) : promenade || (!rural && distance < .62) ? paving : footpath ? (rural ? dirt : asphalt) : pad === 'court' || pad === 'paving' ? paving : pad === 'city' ? yard : pad === 'village' ? dirt : snow;
+      const pathX = plan.reflected ? 127 - x : x;
+      const pathWidth=rural && walkway ? farmPathWidth(seed,pu,pv) : .09;
+      const pathDistance=rural && walkway ? farmPathDistance(pu-u,pv-v,westWalk,eastWalk,northWalk,southWalk) : Infinity;
+      const footpath = walkway && (rural ? pathDistance<pathWidth :
+        pathCut.data[(y * 128 + pathX) * 4 + 3] !== 0);
+      let material = visualWater ? water : naturalBank ? dirt : distance < (rural ? ruralWidth : arterial ? .42 : .29) ? (rural ? dirt : asphalt) : promenade || (!rural && distance < .62) ? paving : footpath ? (rural ? dirt : formalPaving ? civicPaving : pathCut) : pad === 'court' || pad === 'paving' ? paving : pad === 'city' ? yard : pad === 'village' ? dirt : snow;
       if (material === dirt && !naturalBank && rural) material = (rowDistance <= columnDistance) !== plan.reflected ? dirtFall : dirtRise;
       if (material === paving && promenade) material = quayPaving;
-      else if (material === paving && formalPaving && distance >= .62) material = civicPaving;
-      // Cleared carriageways, alleys and the promenade's center stay visible.
-      // Irregular snow at their edges connects the snowy plots to the city ground.
-      const shoreDistance = Math.abs(pv - plan.river);
-      // A curved bank can lie on a physical water cell. Mask by the visible
-      // surface, not cell-level water: otherwise snow cuts triangular tile gaps.
-      const snowThreshold = !visualWater && !abutment && !footpath && distance >= (arterial ? .42 : .29) ?
-        !rural ? promenade ? (shoreDistance < 1.76 || shoreDistance > 2.3 ? .38 : 1) :
-          distance < .62 ? .48 : pad ? .60 : 1 : naturalBank ? .46 : 1 : 1;
-      if (material !== water && winterSnowAt(seed, pu, pv, snowThreshold)) material = snow;
+      else if (material === paving && pad === 'court' && distance >= .62) material = civicPaving;
+      // Keep circulation/working aprons cleared; accumulate coherent patches
+      // on unused hardscape and blend its perimeter into native ground snow.
+      const snowEdge = naturalBank ? Math.max(0, 1.9 - riverDistance) : Math.min(
+        snowWest ? pu - u + .5 : Infinity, snowEast ? u + .5 - pu : Infinity,
+        snowNorth ? pv - v + .5 : Infinity, snowSouth ? v + .5 - pv : Infinity);
+      const snowStreetDistance = rural ? distance + .24 + .29 - ruralWidth : distance;
+      let boundaryDistance = -snowEdge;
+      if (material === snow && !wet && !naturalBank && !footpath) {
+        // Extend only existing neighboring hardscape, never arbitrary dirt dots
+        // in a park or paving across water. Round the corners of cell rectangles.
+        let nearest = Infinity;
+        let donor = snow;
+        for (const neighbor of bareNeighbors) {
+          const dx = Math.max(0, Math.abs(pu - neighbor.u) - .5), dy = Math.max(0, Math.abs(pv - neighbor.v) - .5);
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < nearest) {
+            nearest = d;
+            donor = neighbor.pad === 'court' ? civicPaving : neighbor.pad === 'paving' ? paving : neighbor.pad === 'city' ? yard : ((rowDistance <= columnDistance) !== plan.reflected ? dirtFall : dirtRise);
+          }
+        }
+        const roadEdge = distance - (rural ? ruralWidth : .62);
+        // Do not grow a detached dirt sliver outside an asphalt city street.
+        const nearUrbanRoad = roadEdge<.45 && rural && urbanAt(plan,
+          rowDistance<=columnDistance ? pu : nearColumn?.fixed ?? pu,
+          rowDistance<=columnDistance ? nearRow?.fixed ?? pv : pv);
+        if (roadEdge >= 0 && roadEdge < Math.min(nearest,.45) && !nearUrbanRoad) {
+          nearest = roadEdge;
+          donor = rural ? ((rowDistance <= columnDistance) !== plan.reflected ? dirtFall : dirtRise) : paving;
+        }
+        if (nearest < .45) { material = donor; boundaryDistance = nearest; }
+      }
+      let snowCover = material !== water && material !== snow && !abutment && !footpath && !clearedSnow && snowStreetDistance > .62 ?
+        (naturalBank ? winterPatchCover(seed, pu, pv, snowStreetDistance, snowEdge) :
+          Math.max(winterPatchCover(seed, pu, pv, snowStreetDistance, Infinity), winterBoundaryCover(seed, pu, pv, boundaryDistance))) : 0;
+      if(rural && footpath && distance>ruralWidth) {
+        const edge=pathDistance;
+        snowCover=Math.max(ruralPathSnowCover(seed,pu,pv),Math.min(.95,Math.max(0,(edge-pathWidth*.65)/(pathWidth*.35))));
+      }
+      if(safeRural && !naturalBank && distance>ruralWidth+.12 && (material===snow || footpath) && (farmPatches.length || farmTracks.length)) {
+        const cover=ruralDirtCover(seed,pu,pv,farmPatches,farmTracks);
+        if(cover>0) {
+          snowCover=1-Math.max(cover,footpath?1-snowCover:0);
+          // Keep wheel wear only on actual courtyard circulation; surrounding
+          // ground uses the complete native dirt diamond, not an 8/32px repeat.
+          material=footpath ? ((rowDistance<=columnDistance)!==plan.reflected ? dirtFall : dirtRise) : farmEarth;
+        }
+      }
+      const roughRoad=rural && !naturalBank && !visualWater && distance<ruralWidth;
+      const alongRoad=rowDistance<=columnDistance ? pu : pv;
+      const acrossRoad=rowDistance<=columnDistance ? pv-(nearRow?.fixed ?? 0) : pu-(nearColumn?.fixed ?? 0);
+      if(roughRoad) {
+        snowCover=Math.max(snowCover,ruralRoadSnowCover(seed,alongRoad,acrossRoad));
+        // Retain original worn pixels only in the two wheel lanes, not a
+        // repeated planked donor across the entire earth carriageway.
+        if(Math.abs(Math.abs(acrossRoad)-.13)>.04) material=farmEarth;
+      }
+      if(material===farmEarth && asphaltRepairAt(seed^0x6321,pu,pv)) material=farmEarthAlt;
+      const endDistance=Math.min(pu-riverLeft,riverRight-pu);
+      const endBank=urbanBank && !abutment &&
+        (promenade || ((material===paving || material===quayPaving) && riverDistance<3.5 && distance>.62)) &&
+        quayEndEarth(seed,pu,pv,endDistance);
+      if((naturalBank && !visualWater) || endBank) {
+        material=farmEarth;
+        snowCover=riverBankSnow(seed,pu,pv,riverDistance,bankWidth);
+        if(snowPixelVisible(seed,pu,pv,snowCover)) {
+          if(!wet) continue;
+          material=snow; // conceal logical water outside the visual river
+        }
+        snowCover=0;
+      }
+      const outerEdge=Math.min(outerWest?pu-u+.5:Infinity,outerEast?u+.5-pu:Infinity,
+        outerNorth?pv-v+.5:Infinity,outerSouth?v+.5-pv:Infinity);
+      const outerRoad=!rural && !promenade && !abutment && !clearedSnow && distance<.62 &&
+        (material===asphalt || material===paving) && Number.isFinite(outerEdge);
+      if(outerRoad) snowCover=Math.max(snowCover,cityShoulderSnow(seed,pu,pv,outerEdge));
+      const hardscapeEdgeSnow=!rural && !promenade && !abutment && !clearedSnow && !formalPaving && distance>=.62 &&
+        Number.isFinite(snowEdge) && snowEdge<.45 && (material===paving || material===civicPaving || material===yard);
+      // Paving/snow boundaries expose actual snow rather than a differently lit
+      // painted swatch. Water concealment and interior accumulation stay intact.
+      const cutSnow=!wet && !naturalBank && (rural || outerRoad || hardscapeEdgeSnow);
+      if(cutSnow && snowCover>0 && snowPixelVisible(seed,pu,pv,snowCover)) continue;
       // Native snow remains visible, including beneath real resource rendering.
       // Do not cover harvestable resources with an actor-layer ground image.
       if ((material === snow && !wet) || hasResource) continue;
+      if(material===asphalt && asphaltRepairAt(seed,pu,pv)) material=asphaltRepair;
       const gx = Math.round((plan.reflected ? v - u : u - v) * 64 + x - 64), gy = Math.round((u + v) * 32 + y - 32);
       let sx = ((gx % material.info.width) + material.info.width) % material.info.width;
       let sy = ((gy % material.info.height) + material.info.height) % material.info.height;
-      if (material === dirtFall || material === dirtRise || material === civicPaving || material === quayPaving)
+      if (material === farmEarth || material === farmEarthAlt || material === dirtFall || material === dirtRise || material === civicPaving || material === quayPaving || material === yard)
         [sx, sy] = diamondSample(gx, gy, material.info.width, material.info.height);
+      if(roughRoad && (material===dirtFall || material===dirtRise) &&
+        ruralRoadFlip(seed,alongRoad,rowDistance<=columnDistance ? nearRow!.fixed : nearColumn!.fixed)) {
+        sx=material.info.width-1-sx; sy=material.info.height-1-sy;
+      }
       if (material === paving) {
         const [sampleU, sampleV] = cityPoint(plan, pu, pv);
         sx = gx - Math.floor(sampleU) * 64 + Math.floor(sampleV * 2) * 32 + 97;
         sy = gy - Math.floor(sampleU) * 32 - Math.floor(sampleV * 2) * 16 + 39;
       }
+      if (material === pathCut) { sx = pathX; sy = y; }
+      // The supplied dirt diamond has a sparse 1–3px transparent outline.
+      // Fill only those samples from its reviewed opaque interior, never a matte.
+      if((material===farmEarth || material===farmEarthAlt) && material.data[(sy*material.info.width+sx)*4+3]!==255) {
+        material=dirt;
+        sx=((gx%material.info.width)+material.info.width)%material.info.width;
+        sy=((gy%material.info.height)+material.info.height)%material.info.height;
+      }
       const from = (sy * material.info.width + sx) * 4;
       assert(material.data[from + 3] === 255, 'Ground donor must be opaque');
       const to = (((mv - mv0) * 32 + y) * cw + (mu - mu0) * 128 + (mv % 2) * 64 + x) * 4;
       buffer.set(material.data.subarray(from, from + 4), to);
+      // Preserve approved inner-city/coast rendering. At river cells, opaque snow
+      // is also needed to conceal the deliberately wider logical water footprint.
+      if(!cutSnow && snowCover>0) {
+        const snowX=((gx%snow.info.width)+snow.info.width)%snow.info.width;
+        const snowY=((gy%snow.info.height)+snow.info.height)%snow.info.height;
+        const snowFrom=(snowY*snow.info.width+snowX)*4;
+        for(let c=0;c<3;c++) buffer[to+c]=Math.round(buffer[to+c]*(1-snowCover)+snow.data[snowFrom+c]*snowCover);
+      }
     }
   }
   for (const { left, top, image } of decals) {
@@ -210,6 +359,8 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
   actor(id, ...uv(cmu, cmv));
 }
 const incomes: Record<string, [string, number]> = { 'soviet-district-bank': ['Bank', 25], 'soviet-oil-pumpjack': ['Oelfoerderanlage', 20], 'soviet-oil-pumpjack-yard': ['Oelfoerderanlage', 20], 'soviet-compact-refinery': ['Raffinerie', 30], 'soviet-refinery-powerhouse': ['Raffinerie', 30] };
+for (const id of residentialIncomeAssets) incomes[id] = ['Wohngebietsmarkt', 10];
+incomes['urban-refinery-plant'] = ['Raffinerie', 30];
 const registered = new Map<string, string>();
 async function registerObject(o: CityObject): Promise<string> {
   const signature = `${o.asset}:${o.mirrored}:${o.width}:${o.height}`;
@@ -217,24 +368,24 @@ async function registerObject(o: CityObject): Promise<string> {
   const cut = catalog.find(a => a.id === o.asset); assert(cut);
   const id = `urban.generated.object.${registered.size}`, filename = `urban/${id}.png`;
   const original = await input(cut.output);
-  const mirrored = o.mirrored !== (plan.reflected && (!!o.entrance || cut.category.startsWith('courtyard') || cut.category === 'river-prop'));
+  const mirrored = o.mirrored !== (plan.reflected && (!!o.entrance || cut.category.startsWith('courtyard') || cut.category === 'river-prop' || cut.category === 'service-vehicle' || cut.category === 'park-furniture'));
   const [objectWidth, objectHeight] = cityPoint(plan, o.width, o.height);
   files[filename] = mirrored ? await sharp(original).flop().png().toBuffer() : original;
   const groundX = mirrored ? cut.size[0] - cut.ground_in_cutout[0] : cut.ground_in_cutout[0];
-  let body = `\tImmobile:\n\t\tOccupiesSpace: ${cut.category === 'parked-vehicle' ? 'true' : 'false'}\n`;
+  let body = `\tImmobile:\n\t\tOccupiesSpace: ${['parked-vehicle', 'service-vehicle', 'park-furniture'].includes(cut.category) ? 'true' : 'false'}\n`;
   if (cut.category.startsWith('courtyard')) body = `\tBuilding:\n\t\tDimensions: ${objectWidth},${objectHeight}\n\t\tFootprint: ${Array.from({ length: objectHeight }, () => 'x'.repeat(objectWidth)).join(' ')}\n`;
   if (o.entrance) {
     body = `\tBuilding:\n\t\tDimensions: ${objectWidth},${objectHeight}\n\t\tFootprint: ${Array.from({ length: objectHeight }, () => 'x'.repeat(objectWidth)).join(' ')}\n\tHealth:\n\t\tHP: 100000\n\tHitShape:\n\tTooltip:\n\t\tName: ${o.asset.replaceAll('-', ' ')}\n\tSelectable:\n\tSelectionDecorations:\n\tTargetable:\n\t\tTargetTypes: Ground, Structure\n\tUrbanBuildingDetails:\n\t\tKind: ${(o.civicRole === 'fire' ? 'Feuerwehrdepot' : o.civicRole === 'police' ? 'Polizeistation' : undefined) ?? incomes[o.asset]?.[0] ?? (o.district === 'village' ? 'Dorfgebaeude' : o.district === 'industrial' ? 'Industriegebaeude' : 'Stadtgebaeude')}\n`;
     if (!incomes[o.asset] && !o.civicRole && o.district !== 'industrial') body += '\t\tNeighborhoodContributor: true\n';
     if (!incomes[o.asset] && !o.civicRole) body += civilianGarrisonInheritance;
-    if (incomes[o.asset]) body += `\tMustBeDestroyed:\n\tUrbanIncomeBuilding:\n\t\tCapacity: 6\n\t\tIncome: ${incomes[o.asset][1]}\n${o.asset === 'soviet-district-bank' ? bankNeighborhoodRules : ''}\t\tIncomeMilliseconds: 5000\n\t\tCombatMilliseconds: 4000\n\tWithIdleOverlay@URBAN-FLAG:\n\t\tImage: ctflag\n\t\tSequence: idle\n\t\tPalette: player\n\t\tIsPlayerPalette: true\n\t\tOffset: 0,724,0\n\t\tRequiresCondition: urban-occupied\n`;
+    if (incomes[o.asset]) body += `\tMustBeDestroyed:\n\tUrbanIncomeBuilding:\n\t\tCapacity: ${residentialIncomeAssets.includes(o.asset) ? 4 : 6}\n\t\tIncome: ${incomes[o.asset][1]}\n${o.asset === 'soviet-district-bank' ? bankNeighborhoodRules : ''}\t\tIncomeMilliseconds: 5000\n\t\tCombatMilliseconds: 4000\n\tWithIdleOverlay@URBAN-FLAG:\n\t\tImage: ctflag\n\t\tSequence: idle\n\t\tPalette: player\n\t\tIsPlayerPalette: true\n\t\tOffset: 0,724,0\n\t\tRequiresCondition: urban-occupied\n`;
   }
   if (o.entrance && (incomes[o.asset] || !o.civicRole)) {
     const flagOffset = `0,0,${Math.round(Math.max(0, cut.ground_in_cutout[1] - 8) * 1448 / 64)}`;
     if (incomes[o.asset]) body = body.replace('Offset: 0,724,0', `Offset: ${flagOffset}`);
     else body += `\tWithIdleOverlay@URBAN-FLAG:\n\t\tOffset: ${flagOffset}\n`;
   }
-  sprite(id, filename, [cut.size[0] / 2 - groundX, cut.size[1] / 2 - cut.ground_in_cutout[1]], body);
+  sprite(id, filename, [cut.size[0] / 2 - groundX, cut.size[1] / 2 - cut.ground_in_cutout[1]], body, 0, 'terrain', cut.category === 'service-vehicle' ? .5 : 1);
   registered.set(signature, id); return id;
 }
 for (const object of plan.objects) actor(await registerObject(object), object.u, object.v);
@@ -297,6 +448,7 @@ files['map.png'] = await cityMapPreview(plan);
 assert.deepEqual(await sharp(await input('mods/ca/bits/terrain/rubberduck/urban_snow_base.png')).ensureAlpha().raw().toBuffer(), await sharp(await input(`${art}/road-core/snow-from-sand.png`)).ensureAlpha().raw().toBuffer(), 'Native snow must preserve the authorized derivative pixels; only frame metadata differs');
 await input('mods/ca/bits/terrain/rubberduck/urban_snow_base.yaml');
 await input('tools/urban-preview/CityGenerator.ts');
+await input('tools/urban-preview/NeighborhoodWave.ts');
 await input('tools/urban-preview/UrbanGroundGeometry.ts');
 await input('tools/urban-preview/UrbanAccessProbes.ts');
 await input('tools/urban-preview/UrbanGarrisons.ts');
@@ -354,8 +506,10 @@ let diagnosticRules = worldRules.replace('ScreenshotTicks: 0', 'ScreenshotTicks:
 const publicActors = actors;
 for (const [i, u] of plan.crossings.entries()) {
   const id = `urban.generated.probe.${i}`;
-  diagnosticRules += `${id.toUpperCase()}:\n\tInherits: URBAN.PROBE.${i % 2}\n\tPlateauMovementProbe:\n\t\tLoweredCliffFoot: true\n\t\tLoweredGroundTemplate: 4500\n\t\tCliffTop: ${coord(u, plan.river - 5)}\n\t\tCliffBottom: ${coord(u, plan.river + 5)}\n`;
-  actor(id, u, plan.river - 5, 'Multi0');
+  // Quay-only connections end on the bank road, not inside the housing behind it.
+  const approach = plan.columns.includes(u) ? 5 : 3;
+  diagnosticRules += `${id.toUpperCase()}:\n\tInherits: URBAN.PROBE.${i % 2}\n\tPlateauMovementProbe:\n\t\tLoweredCliffFoot: true\n\t\tLoweredGroundTemplate: 4500\n\t\tCliffTop: ${coord(u, plan.river - approach)}\n\t\tCliffBottom: ${coord(u, plan.river + approach)}\n`;
+  actor(id, u, plan.river - approach, 'Multi0');
 }
 for (const [i, site] of plan.services.entries()) for (let lane = 0; lane < 2; lane++) {
   const id = `urban.generated.service-probe.${i}.${lane}`;
@@ -366,6 +520,7 @@ for (const [i, site] of plan.services.entries()) for (let lane = 0; lane < 2; la
 const accessProbes = urbanAccessProbes(plan, 4, catalog.filter(a => a.foundation).map(a => a.id));
 for (const [i, probe] of accessProbes.entries()) {
   diagnosticRules += `${probe.id.toUpperCase()}:\n\tInherits: URBAN.PROBE.${i % 2}\n\tPlateauMovementProbe:\n\t\tLoweredCliffFoot: true\n\t\tLoweredGroundTemplate: 4500\n\t\tCliffTop: ${coord(...probe.road)}\n\t\tCliffBottom: ${coord(...probe.entrance)}\n\t\tCorridorCells: ${probe.corridor.map(p => coord(...p)).join(', ')}\n`;
+  if (probe.waypoints) diagnosticRules += `\t\tCorridorWaypoints: ${probe.waypoints.map(p => coord(...p)).join(', ')}\n`;
   actor(probe.id, ...probe.road, 'Multi0');
 }
 const diagnostic = { ...files, 'urban-access-probes.json': strToU8(JSON.stringify(accessProbes)), 'map.yaml': strToU8(`# Urban recipe fingerprint: ${recipeFingerprint}\n` + yaml.replace('Visibility: Lobby', 'Visibility: 0').replace(`Actors:\n${publicActors}`, `Actors:\n${actors}`)), 'urban-rules.yaml': strToU8(diagnosticRules) };

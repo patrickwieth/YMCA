@@ -27,6 +27,17 @@ namespace Modular.Tests
 				}
 		}
 
+		[TestCase(2, 56)]
+		[TestCase(3, 64)]
+		[TestCase(4, 64)]
+		[TestCase(6, 72)]
+		[TestCase(8, 80)]
+		[TestCase(16, 112)]
+		public void UrbanTeamMapsGrowBeyondDuelSize(int players, int expected)
+		{
+			Assert.That(MapGenerationOptions.UrbanLogicalSize(players), Is.EqualTo(expected));
+		}
+
 		[Test]
 		public void UrbanRoundTripsEveryPlayerCountWithAutomaticDimensions()
 		{

@@ -32,10 +32,10 @@ namespace OpenRA.Mods.CA.MapGeneration
 			return result;
 		}
 		void Actor(string type, int u, int v, string owner = "Neutral") => actors.Append($"\tActor{actorIndex++}: {type}\n\t\tOwner: {owner}\n\t\tLocation: {Coord(u, v)}\n");
-		void Sprite(string id, string filename, double x, double y, string body, int z = 0, string palette = "terrain")
+		void Sprite(string id, string filename, double x, double y, string body, int z = 0, string palette = "terrain", double scale = 1)
 		{
 			rules.Append($"{id.ToUpperInvariant()}:\n\tAlwaysVisible:\n{body}\tRenderSprites:\n\t\tImage: {id}\n\t\tPalette: {palette}\n\tWithSpriteBody:\n\tBodyOrientation:\n\t\tQuantizedFacings: 1\n");
-			sequences.Append($"{id}:\n\tidle:\n\t\tFilename: {filename}\n\t\tLength: 1\n\t\tOffset: {F(x)},{F(y)}\n\t\tZOffset: {z}\n");
+			sequences.Append($"{id}:\n\tidle:\n\t\tFilename: {filename}\n\t\tLength: 1\n\t\tOffset: {F(x)},{F(y)}\n\t\tZOffset: {z}\n\t\tScale: {F(scale)}\n");
 		}
 		public UrbanCityExporter(MapPlan plan)
 		{
@@ -74,17 +74,18 @@ namespace OpenRA.Mods.CA.MapGeneration
 				{
 					id = "urban.runtime.object." + registered.Count;
 					var cut = kit.Assets.Single(a => a.Id == o.Asset);
-					var mirrored = o.Mirrored ^ (p.Reflected && (o.Entrance != null || cut.Category.StartsWith("courtyard", StringComparison.Ordinal) || cut.Category == "river-prop"));
+					var mirrored = o.Mirrored ^ (p.Reflected && (o.Entrance != null || cut.Category.StartsWith("courtyard", StringComparison.Ordinal) || cut.Category == "river-prop" || cut.Category == "service-vehicle" || cut.Category == "park-furniture"));
 					var objectWidth = p.Reflected ? o.Height : o.Width;
 					var objectHeight = p.Reflected ? o.Width : o.Height;
 					var image = "art/" + o.Asset + (mirrored ? ".mirror" : "") + ".png";
 					files[image] = kit.Files[image];
 					var pumpjack = o.Asset == "soviet-oil-pumpjack" || o.Asset == "soviet-oil-pumpjack-yard";
-					var refinery = o.Asset == "soviet-compact-refinery" || o.Asset == "soviet-refinery-powerhouse";
-					var kind = o.Asset == "soviet-district-bank" ? "Bank" : pumpjack ? "Oelfoerderanlage" : refinery ? "Raffinerie" : o.CivicRole == "fire" ? "Feuerwehrdepot" : o.CivicRole == "police" ? "Polizeistation" :
+					var refinery = o.Asset == "soviet-compact-refinery" || o.Asset == "soviet-refinery-powerhouse" || o.Asset == "urban-refinery-plant";
+					var commerce = o.Asset == "urban-konsum" || o.Asset == "urban-supermarket" || o.Asset == "urban-weekly-market" || o.Asset == "urban-market-hall";
+					var kind = commerce ? "Wohngebietsmarkt" : o.Asset == "soviet-district-bank" ? "Bank" : pumpjack ? "Oelfoerderanlage" : refinery ? "Raffinerie" : o.CivicRole == "fire" ? "Feuerwehrdepot" : o.CivicRole == "police" ? "Polizeistation" :
 						o.District == "industrial" ? "Industriegebaeude" : o.District == "village" ? "Dorfgebaeude" : "Stadtgebaeude";
-					var income = o.Asset == "soviet-district-bank" ? 25 : pumpjack ? 20 : refinery ? 30 : 0;
-					var body = "\tImmobile:\n\t\tOccupiesSpace: " + (cut.Category == "parked-vehicle" ? "true" : "false") + "\n";
+					var income = o.Asset == "soviet-district-bank" ? 25 : pumpjack ? 20 : refinery ? 30 : commerce ? 10 : 0;
+					var body = "\tImmobile:\n\t\tOccupiesSpace: " + (cut.Category == "parked-vehicle" || cut.Category == "service-vehicle" || cut.Category == "park-furniture" ? "true" : "false") + "\n";
 					if (cut.Category.StartsWith("courtyard", StringComparison.Ordinal))
 						body = $"\tBuilding:\n\t\tDimensions: {objectWidth},{objectHeight}\n\t\tFootprint: {string.Join(" ", Enumerable.Repeat(new string('x', objectWidth), objectHeight))}\n";
 					if (o.Entrance != null)
@@ -92,7 +93,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 						body = $"\tBuilding:\n\t\tDimensions: {objectWidth},{objectHeight}\n\t\tFootprint: {string.Join(" ", Enumerable.Repeat(new string('x', objectWidth), objectHeight))}\n\tHealth:\n\t\tHP: 100000\n\tHitShape:\n\tTooltip:\n\t\tName: {o.Asset.Replace('-', ' ')}\n\tSelectable:\n\tSelectionDecorations:\n\tTargetable:\n\t\tTargetTypes: Ground, Structure\n\tUrbanBuildingDetails:\n\t\tKind: {kind}\n";
 						if (income == 0 && string.IsNullOrEmpty(o.CivicRole) && o.District != "industrial") body += "\t\tNeighborhoodContributor: true\n";
 						if (income == 0 && string.IsNullOrEmpty(o.CivicRole)) body += "\tInherits@URBAN-GARRISON: ^URBAN-CIVILIAN-GARRISON\n";
-						if (income != 0) body += $"\tMustBeDestroyed:\n\tUrbanIncomeBuilding:\n\t\tCapacity: 6\n\t\tIncome: {income}\n{(income == 25 ? kit.Text("bank-neighborhood.yaml") : "")}\t\tIncomeMilliseconds: 5000\n\t\tCombatMilliseconds: 4000\n\tWithIdleOverlay@URBAN-FLAG:\n\t\tImage: ctflag\n\t\tSequence: idle\n\t\tPalette: player\n\t\tIsPlayerPalette: true\n\t\tOffset: 0,724,0\n\t\tRequiresCondition: urban-occupied\n";
+						if (income != 0) body += $"\tMustBeDestroyed:\n\tUrbanIncomeBuilding:\n\t\tCapacity: {(commerce ? 4 : 6)}\n\t\tIncome: {income}\n{(income == 25 ? kit.Text("bank-neighborhood.yaml") : "")}\t\tIncomeMilliseconds: 5000\n\t\tCombatMilliseconds: 4000\n\tWithIdleOverlay@URBAN-FLAG:\n\t\tImage: ctflag\n\t\tSequence: idle\n\t\tPalette: player\n\t\tIsPlayerPalette: true\n\t\tOffset: 0,724,0\n\t\tRequiresCondition: urban-occupied\n";
 					}
 					if (o.Entrance != null && (income != 0 || string.IsNullOrEmpty(o.CivicRole)))
 					{
@@ -100,7 +101,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 						if (income != 0) body = body.Replace("Offset: 0,724,0", "Offset: " + flagOffset, StringComparison.Ordinal);
 						else body += "\tWithIdleOverlay@URBAN-FLAG:\n\t\tOffset: " + flagOffset + "\n";
 					}
-					Sprite(id, image, cut.Size[0] / 2.0 - (mirrored ? cut.Size[0] - cut.Ground_in_cutout[0] : cut.Ground_in_cutout[0]), cut.Size[1] / 2.0 - cut.Ground_in_cutout[1], body);
+					Sprite(id, image, cut.Size[0] / 2.0 - (mirrored ? cut.Size[0] - cut.Ground_in_cutout[0] : cut.Ground_in_cutout[0]), cut.Size[1] / 2.0 - cut.Ground_in_cutout[1], body, scale: cut.Category == "service-vehicle" ? .5 : 1);
 					registered.Add(signature, id);
 				}
 				Actor(id, o.U, o.V);
@@ -199,20 +200,35 @@ namespace OpenRA.Mods.CA.MapGeneration
 					var v = street.Fixed;
 					if (!Road(p, u, v) || !IsUrbanTerrain(p, u, v)) continue;
 					if (!p.Columns.Any(c => Math.Abs(u - c) < .7)) Add("street-yellow-dash-fall", u, v);
-					if (u % 3 == 0) Add("bridge-asphalt-crack-a", u + .18, v + .16);
 				}
 			foreach (var u in p.Crossings) for (double v = 12; v < p.Size - 12; v += .5)
 				{
 					if (Math.Abs(v - p.River) < 2 || !Road(p, u, v) || !IsUrbanTerrain(p, u, v)) continue;
 					if (!p.Rows.Any(r => Math.Abs(v - r) < .7)) Add("street-yellow-dash-rise", u, v);
-					if (v % 3 == 0) Add("bridge-asphalt-crack-b", u + .18, v + .16);
+				}
+			var worn = new HashSet<(int, int)>();
+			foreach (var s in p.Streets)
+				for (var t = Math.Max(0, s.Start); t <= Math.Min(p.Size - 1, s.End); t++)
+				{
+					var u = s.Axis == "u" ? t : s.Fixed; var v = s.Axis == "u" ? s.Fixed : t;
+					if (!IsUrbanTerrain(p, u, v) || Water(p, u, v) || worn.Contains((u, v)) || SnowHash(p.Seed ^ 0x6197u, u, v) >= .29) continue;
+					Add(s.Axis == "u" ? "bridge-asphalt-crack-a" : "bridge-asphalt-crack-b", u + .12, v + .1);
+					worn.Add((u, v));
 				}
 			return result;
 		}
 		// Must match UrbanGroundGeometry.ts. Masks reveal the native winter terrain;
 		// no source building/landscape pixels are recolored.
-		static double SnowHash(uint seed, int x, int y) =>
-			unchecked(((uint)(x * 73856093) ^ (uint)(y * 19349663) ^ seed) % 1024) / 1023.0;
+		static double SnowHash(uint seed, int x, int y)
+		{
+			unchecked
+			{
+				var h = (uint)(x * 73856093) ^ (uint)(y * 19349663) ^ seed;
+				h = (h ^ (h >> 16)) * 0x7feb352du;
+				h = (h ^ (h >> 15)) * 0x846ca68bu;
+				return (h ^ (h >> 16)) / 4294967295.0;
+			}
+		}
 		static double SnowNoise(uint seed, double u, double v)
 		{
 			var x = (int)Math.Floor(u); var y = (int)Math.Floor(v);
@@ -223,25 +239,118 @@ namespace OpenRA.Mods.CA.MapGeneration
 			var top = a + (b - a) * tx; var bottom = c + (d - c) * tx;
 			return top + (bottom - top) * ty;
 		}
-		static bool WinterSnowAt(uint seed, double u, double v, double threshold) =>
-			threshold < 1 && SnowNoise(seed, u * 1.3, v * 1.3) * .8 + SnowNoise(seed ^ 0x51a7u, u * 7, v * 7) * .2 > threshold;
+		static double RuralRoadHalfWidth(uint seed, double u, double v)
+		{
+			return .29 + (SnowNoise(seed ^ 0x36a9u, u * 1.1, v * 1.1) - .5) * .12;
+		}
+		static double FarmPathDistance(double x, double y, bool w, bool e, bool n, bool s)
+		{
+			if ((w ? 1 : 0) + (e ? 1 : 0) + (n ? 1 : 0) + (s ? 1 : 0) == 2 && w != e && n != s)
+			{
+				var a = x * (e ? 1 : -1); var b = y * (s ? 1 : -1); const double r = .24;
+				if (a < r && b < r) return Math.Abs(Math.Sqrt((a - r) * (a - r) + (b - r) * (b - r)) - r);
+				return Math.Min(a >= r ? Math.Abs(b) : double.PositiveInfinity, b >= r ? Math.Abs(a) : double.PositiveInfinity);
+			}
+			return Math.Min((x < 0 ? w : e) ? Math.Abs(y) : double.PositiveInfinity, (y < 0 ? n : s) ? Math.Abs(x) : double.PositiveInfinity);
+		}
+		static bool SnowPixelVisible(uint seed, double u, double v, double cover)
+		{
+			var threshold = .08 + .84 * (SnowNoise(seed ^ 0x2a71u, u * 3.1, v * 3.1) * .65 + SnowNoise(seed ^ 0x19b3u, u * 13, v * 13) * .35);
+			return cover >= threshold;
+		}
+		static double CityShoulderSnow(uint seed, double u, double v, double edge)
+		{
+			var width = .09 + SnowNoise(seed ^ 0x6a21u, u * .65, v * .65) * .20;
+			return Math.Max(0, Math.Min(1, (width - edge) / .09));
+		}
+		static bool RuralRoadFlip(uint seed, double along, int fixedCoordinate) => SnowHash(seed ^ 0x1597u, (int)Math.Floor(along / 3), fixedCoordinate) > .5;
+		static double RuralRoadSnowCover(uint seed, double along, double cross)
+		{
+			var field = SnowNoise(seed ^ 0x61b9u, along * .32, cross * 2);
+			var drift = SnowNoise(seed ^ 0x321du, along * 1.1, cross * 5);
+			var rutOffset = .13 + (SnowNoise(seed ^ 0x5721u, along * .6, 0) - .5) * .045;
+			var rut = Math.Max(0, 1 - Math.Abs(Math.Abs(cross) - rutOffset) / .055);
+			var center = Math.Max(0, 1 - Math.Abs(cross) / .085);
+			var shoulder = Math.Max(0, Math.Min(1, (Math.Abs(cross) - .19) / .12));
+			return Math.Min(.72, (center * (.08 + field * .48) + shoulder * (.12 + drift * .55) + Math.Max(0, field - .57) * .7) * (1 - rut * .9));
+		}
+		static double WinterPatchCover(uint seed, double u, double v, double streetDistance, double edgeDistance)
+		{
+			if (streetDistance <= .62) return 0;
+			var field = SnowNoise(seed ^ 0x7139u, u * .55, v * .55) * .8 +
+				SnowNoise(seed ^ 0x51a7u, u * 1.7, v * 1.7) * .17 + SnowNoise(seed, u * 5, v * 5) * .03;
+			var threshold = .58 + Math.Max(0, .95 - streetDistance) * .6 - Math.Max(0, 1 - edgeDistance / .65) * .65;
+			return Math.Max(0, Math.Min(1, (field - threshold) / .012));
+		}
+		static double WinterBoundaryCover(uint seed, double u, double v, double signedDistance)
+		{
+			var drift = (SnowNoise(seed ^ 0x4b19u, u * .8, v * .8) * .8 +
+				SnowNoise(seed ^ 0x1283u, u * 2.4, v * 2.4) * .2 - .5) * .85;
+			return Math.Max(0, Math.Min(1, (signedDistance + drift) / .025 + .5));
+		}
+		static double RuralDirtCover(uint seed, double u, double v, double[][] patches, double[][] tracks)
+		{
+			var noise = SnowNoise(seed ^ 0x7261u, u * 1.3, v * 1.3);
+			var warp = (SnowNoise(seed ^ 0x51b3u, u * .8, v * .8) - .5) * .22 +
+				(SnowNoise(seed ^ 0x34a7u, u * 2.1, v * 2.1) - .5) * .09 +
+				(SnowNoise(seed ^ 0x1793u, u * 6, v * 6) - .5) * .025;
+			var cover = 0.0;
+			foreach (var p in patches)
+			{
+				var dx = (u - p[0]) / p[2]; var dy = (v - p[1]) / p[3];
+				var edge = 1 - Math.Sqrt(dx * dx + dy * dy) + warp;
+				var exposed = Math.Max(0, Math.Min(1, (noise - .3) / .32));
+				var feather = Math.Max(0, Math.Min(1, edge / .6));
+				cover = Math.Max(cover, feather * feather * (3 - 2 * feather) * (.64 + exposed * .28));
+			}
+			foreach (var p in tracks)
+			{
+				var dx = p[2] - p[0]; var dy = p[3] - p[1];
+				var t = Math.Max(0, Math.Min(1, ((u - p[0]) * dx + (v - p[1]) * dy) / (dx * dx + dy * dy)));
+				var x = u - p[0] - t * dx; var y = v - p[1] - t * dy;
+				var width = p[4] * (.8 + noise * .4);
+				var edge = Math.Max(0, Math.Min(1, (width - Math.Sqrt(x * x + y * y)) / .08));
+				cover = Math.Max(cover, edge * (p[5] + (p[6] - p[5]) * t));
+			}
+			return cover;
+		}
 		void Ground(HashSet<(int, int)> resources)
 		{
+			// Exterior loading-door routes remain passable snow, not a paved enclosure.
+			bool IndustrialSnowEdge(int u, int v) =>
+				!p.Blocks.Any(b => u >= b.Left && u < b.Right && v >= b.Top && v < b.Bottom) &&
+				p.Blocks.Any(b => b.District == "industrial" && u >= b.Left - 1 && u <= b.Right && v >= b.Top - 1 && v <= b.Bottom);
+			var snowAccess = p.Walkways.Where(a => !Road(p, a[0], a[1]) && IndustrialSnowEdge(a[0], a[1])).Select(a => (a[0], a[1])).ToHashSet();
 			var pads = new Dictionary<(int, int), string>();
 			foreach (var b in p.Blocks.Where(b => b.District != "village")) for (var u = b.Left; u < b.Right; u++) for (var v = b.Top; v < b.Bottom; v++)
 						pads[(u, v)] = b.District == "industrial" ? "yard" : "court";
+			foreach (var z in p.SubBlocks.Where(z => z.Use == "civic"))
+				for (var u = z.Left; u < z.Right; u++) for (var v = z.Top; v < z.Bottom; v++) pads[(u, v)] = "snow";
+			foreach (var a in p.Gardens) for (var u = a[0]; u < a[2]; u++) for (var v = a[1]; v < a[3]; v++) pads[(u, v)] = "snow";
 			foreach (var a in p.CivicAprons) for (var u = a[0]; u < a[2]; u++) for (var v = a[1]; v < a[3]; v++) pads[(u, v)] = "court";
-			foreach (var a in p.Gardens) for (var u = a[0]; u < a[2]; u++) for (var v = a[1]; v < a[3]; v++) pads[(u, v)] = "court";
-			foreach (var o in p.Objects.Where(o => o.Entrance != null))
+			foreach (var o in p.Objects.Where(o => o.Entrance != null && o.District != "village"))
 			{
-				var margin = o.District == "industrial" ? 1 : 0;
-				for (var u = o.U - margin; u < o.U + o.Width + margin; u++) for (var v = o.V - margin; v < o.V + o.Height + margin; v++) pads.TryAdd((u, v), o.District == "village" ? "dirt" : "yard");
-				pads.TryAdd((o.Entrance[0], o.Entrance[1]), o.District == "village" ? "dirt" : "yard");
+				var margin = 0;
+				for (var u = o.U - margin; u < o.U + o.Width + margin; u++) for (var v = o.V - margin; v < o.V + o.Height + margin; v++)
+					if (!pads.TryGetValue((u, v), out var surface) || surface == "snow") pads[(u, v)] = o.District == "industrial" ? "yard" : "court";
+				if (!snowAccess.Contains((o.Entrance[0], o.Entrance[1])))
+					pads.TryAdd((o.Entrance[0], o.Entrance[1]), o.District == "village" ? "dirt" : "yard");
 			}
 			var formalPavingCells = new HashSet<(int, int)>();
-			foreach (var a in p.CivicAprons.Concat(p.Gardens))
+			foreach (var a in p.CivicAprons)
 				for (var u = a[0]; u < a[2]; u++) for (var v = a[1]; v < a[3]; v++) formalPavingCells.Add((u, v));
-			var walks = p.Walkways.Select(a => (a[0], a[1])).ToHashSet();
+			var clearedSnowCells = p.Services.SelectMany(s => s.Driveway.Concat(s.RoadConnection)).Select(a => (a[0], a[1]))
+				.Concat(p.Objects.Where(o => o.Asset.StartsWith("urban-service-", StringComparison.Ordinal)).Select(o => (o.U, o.V))).ToHashSet();
+			var doorLinks = new Dictionary<(int, int), int>();
+			foreach (var o in p.Objects.Where(o => o.Entrance != null))
+			{
+				var eu = o.Entrance[0]; var ev = o.Entrance[1];
+				doorLinks.TryGetValue((eu, ev), out var mask);
+				foreach (var (du, dv, bit) in new[] { (-1, 0, 1), (0, 1, 2), (1, 0, 4), (0, -1, 8) })
+					if (eu + du >= o.U && eu + du < o.U + o.Width && ev + dv >= o.V && ev + dv < o.V + o.Height) mask |= bit;
+				doorLinks[(eu, ev)] = mask;
+			}
+			var walks = p.Walkways.Select(a => (a[0], a[1])).Where(a => !snowAccess.Contains(a)).ToHashSet();
 			var decals = GroundDecals();
 			var cache = new Dictionary<string, string>();
 			for (var x0 = 0; x0 < width; x0 += 8) for (var y0 = 0; y0 < height; y0 += 8)
@@ -251,51 +360,160 @@ namespace OpenRA.Mods.CA.MapGeneration
 						{
 							var (u, v) = Logical(p, mx, my); if (resources.Contains((u, v))) continue;
 							var wet = Water(p, u, v);
-							var col = p.Streets.Where(s => s.Axis == "v" && v >= s.Start && v <= s.End).OrderBy(s => Math.Abs(s.Fixed - u)).FirstOrDefault();
-							var row = p.Streets.Where(s => s.Axis == "u" && u >= s.Start && u <= s.End).OrderBy(s => Math.Abs(s.Fixed - v)).FirstOrDefault();
+							var col = p.Streets.Where(s => s.Axis == "v" && v >= s.Start - 1 && v <= s.End + 1).OrderBy(s => Math.Abs(s.Fixed - u)).ThenByDescending(s => s.End - s.Start).FirstOrDefault();
+							var row = p.Streets.Where(s => s.Axis == "u" && u >= s.Start - 1 && u <= s.End + 1).OrderBy(s => Math.Abs(s.Fixed - v)).ThenByDescending(s => s.End - s.Start).FirstOrDefault();
 							var rural = !IsUrbanTerrain(p, u, v);
 							var crossing = p.Crossings.OrderBy(c => Math.Abs(c - u)).First();
 							pads.TryGetValue((u, v), out var pad);
 							var formalPaving = formalPavingCells.Contains((u, v));
+							var clearedSnow = clearedSnowCells.Contains((u, v));
+							doorLinks.TryGetValue((u, v), out var doorMask);
+							bool SnowNeighbor(int a, int b) => (!pads.TryGetValue((a, b), out var neighborPad) || neighborPad == "snow") &&
+								!(a >= p.RiverReach[0] && a <= p.RiverReach[1] && Math.Abs(Math.Abs(b - p.River) - 2) < .5) &&
+								!Road(p, a, b) && !Water(p, a, b);
+							var snowWest = SnowNeighbor(u - 1, v); var snowEast = SnowNeighbor(u + 1, v);
+							var outerWest = snowWest && !IsUrbanTerrain(p, u - 1, v); var outerEast = snowEast && !IsUrbanTerrain(p, u + 1, v);
+							var outerNorth = SnowNeighbor(u, v - 1) && !IsUrbanTerrain(p, u, v - 1); var outerSouth = SnowNeighbor(u, v + 1) && !IsUrbanTerrain(p, u, v + 1);
+							var snowNorth = SnowNeighbor(u, v - 1); var snowSouth = SnowNeighbor(u, v + 1);
+							var bareNeighbors = new List<(int U, int V, string Pad)>();
+							if (pad == null || pad == "snow") for (var a = u - 1; a <= u + 1; a++) for (var b = v - 1; b <= v + 1; b++)
+								if (pads.TryGetValue((a, b), out var neighborPad) && neighborPad != "snow" && !(neighborPad == "yard" && pad == null) && !Water(p, a, b)) bareNeighbors.Add((a, b, neighborPad));
+							var safeRural = rural && !wet && !p.Starts.Any(a => Math.Abs(a[0] - u) <= 5 && Math.Abs(a[1] - v) <= 5);
+							var farmPatches = safeRural ? p.RuralDirtPatches.Where(a => Math.Abs(a[0] - u) <= a[2] * 1.3 + .5 && Math.Abs(a[1] - v) <= a[3] * 1.3 + .5).ToArray() : Array.Empty<double[]>();
+							var farmTracks = safeRural ? p.RuralTracks.Where(a => u >= Math.Min(a[0], a[2]) - 1 && u <= Math.Max(a[0], a[2]) + 1 && v >= Math.Min(a[1], a[3]) - 1 && v <= Math.Max(a[1], a[3]) + 1).ToArray() : Array.Empty<double[]>();
 							var walking = walks.Contains((u, v));
-							var westWalk = walking && walks.Contains((u - 1, v)); var eastWalk = walking && walks.Contains((u + 1, v));
-							var northWalk = walking && walks.Contains((u, v - 1)); var southWalk = walking && walks.Contains((u, v + 1));
+							var westWalk = walking && (walks.Contains((u - 1, v)) || (doorMask & 1) != 0); var eastWalk = walking && (walks.Contains((u + 1, v)) || (doorMask & 4) != 0);
+							var northWalk = walking && (walks.Contains((u, v - 1)) || (doorMask & 8) != 0); var southWalk = walking && (walks.Contains((u, v + 1)) || (doorMask & 2) != 0);
+							var pathMask = (westWalk ? 1 : 0) | (southWalk ? 2 : 0) | (eastWalk ? 4 : 0) | (northWalk ? 8 : 0);
+							var pathName = (pad == "yard" ? "alley-" : "footpath-") + pathMask.ToString("x2");
+							var pathCut = kit.Samples[pathName];
 							for (var y = 0; y < 64; y++) for (var x = 0; x < 128; x++)
 								{
 									if (Math.Abs((x + .5 - 64) / 64) + Math.Abs((y + .5 - 32) / 32) >= 1) continue;
 									var du = (x + .5 - 64) / 128; var dv = (y + .5 - 32) / 64;
 									var pu = u + (p.Reflected ? -du : du) + dv; var pv = v + (p.Reflected ? du : -du) + dv;
-									var columnDistance = col != null && pv >= col.Start - .5 && pv <= col.End + .5 ? Math.Abs(pu - col.Fixed) : double.PositiveInfinity;
-									var rowDistance = row != null && pu >= row.Start - .5 && pu <= row.End + .5 ? Math.Abs(pv - row.Fixed) : double.PositiveInfinity;
-									var distance = Math.Min(columnDistance, rowDistance);
+									var columnDistance = col != null && pv >= col.Start - .75 && pv <= col.End + .75 ? Math.Abs(pu - col.Fixed) : double.PositiveInfinity;
+									var rowDistance = row != null && pu >= row.Start - .75 && pu <= row.End + .75 ? Math.Abs(pv - row.Fixed) : double.PositiveInfinity;
+									var columnEnd = col != null ? Math.Max(0, Math.Max(col.Start - pv, pv - col.End)) : 0;
+									var rowEnd = row != null ? Math.Max(0, Math.Max(row.Start - pu, pu - row.End)) : 0;
+									var distance = Math.Min(columnEnd > 0 ? Math.Sqrt(columnDistance * columnDistance + columnEnd * columnEnd) : columnDistance,
+										rowEnd > 0 ? Math.Sqrt(rowDistance * rowDistance + rowEnd * rowEnd) : rowDistance);
+									var ruralWidth = rural ? RuralRoadHalfWidth(p.Seed, pu, pv) : .29;
 									var urban = pu >= p.RiverReach[0] && pu <= p.RiverReach[1];
-									var bank = !urban && Math.Abs(pv - p.River) < 8 ? Math.Abs(pv - RiverCenter(p, pu)) : double.PositiveInfinity;
+									var bank = Math.Abs(pv - p.River) < 8 ? Math.Abs(pv - RiverCenter(p, pu)) : double.PositiveInfinity;
+									var bankWidth = bank < 4 ? .75 + SnowNoise(p.Seed ^ 0x1873u, pu * .65, pv * .65) * .3 : .75;
+									var naturalBank = !urban && bank < 1.5 + bankWidth;
 									var arterial = row?.Tier == "arterial" && rowDistance < .62 || col?.Tier == "arterial" && columnDistance < .62;
 									var promenade = urban && Math.Abs(Math.Abs(pv - p.River) - 2) < .5;
-									var footpath = walking && (rural ?
-										(Math.Abs(pv - v) < .09 && (pu < u ? westWalk : eastWalk) || Math.Abs(pu - u) < .09 && (pv < v ? northWalk : southWalk)) :
-										((Math.Abs(pv - v) < .26 || (pv < v ? northWalk : southWalk)) &&
-										(Math.Abs(pu - u) < .26 || (pu < u ? westWalk : eastWalk))));
+									var pathX = p.Reflected ? 127 - x : x;
+									var pathWidth = rural && walking ? .12 + SnowNoise(p.Seed ^ 0x179bu, pu * 1.6, pv * 1.6) * .035 : .09;
+									var pathDistance = rural && walking ? FarmPathDistance(pu - u, pv - v, westWalk, eastWalk, northWalk, southWalk) : double.PositiveInfinity;
+									var footpath = walking && (rural ? pathDistance < pathWidth :
+										pathCut.Pixels[(y * 128 + pathX) * 4 + 3] != 0);
 									var shoreDistance = Math.Abs(pv - p.River);
 									var abutment = urban && Math.Abs(pu - crossing) < .5 && shoreDistance >= 1.25 && shoreDistance < 2.5;
 									var visualWater = urban ? wet && !abutment : bank < 1.5;
-									var material = visualWater ? "water" : bank < 1.9 ? "dirt" : distance < (arterial ? .42 : .29) ? (rural ? "dirt" : "asphalt") : promenade || !rural && distance < .62 ? "paving" : footpath ? (rural ? "dirt" : "asphalt") : pad ?? "snow";
-									if (material == "dirt" && bank >= 1.9 && rural) material = (rowDistance <= columnDistance) != p.Reflected ? "dirt-fall" : "dirt-rise";
+									var material = visualWater ? "water" : naturalBank ? "dirt" : distance < (rural ? ruralWidth : arterial ? .42 : .29) ? (rural ? "dirt" : "asphalt") : promenade || !rural && distance < .62 ? "paving" : footpath ? (rural ? "dirt" : formalPaving ? "civic-paving" : pathName) : pad ?? "snow";
+									if (material == "dirt" && !naturalBank && rural) material = (rowDistance <= columnDistance) != p.Reflected ? "dirt-fall" : "dirt-rise";
 									if ((material == "paving" || material == "court") && promenade) material = "quay-paving";
-									else if ((material == "paving" || material == "court") && formalPaving && distance >= .62) material = "civic-paving";
-									var snowThreshold = !visualWater && !abutment && !footpath && distance >= (arterial ? .42 : .29) ?
-										!rural ? promenade ? (shoreDistance < 1.76 || shoreDistance > 2.3 ? .38 : 1) :
-										distance < .62 ? .48 : pad != null ? .60 : 1 : bank < 1.9 ? .46 : 1 : 1;
-									if (material != "water" && WinterSnowAt(p.Seed, pu, pv, snowThreshold)) material = "snow";
+									else if ((material == "paving" || material == "court") && pad == "court" && distance >= .62) material = "civic-paving";
+									// Settled patches on unused hardscape; keep circulation/working aprons cleared.
+									var snowEdge = naturalBank ? Math.Max(0, 1.9 - bank) : Math.Min(
+										Math.Min(snowWest ? pu - u + .5 : double.PositiveInfinity, snowEast ? u + .5 - pu : double.PositiveInfinity),
+										Math.Min(snowNorth ? pv - v + .5 : double.PositiveInfinity, snowSouth ? v + .5 - pv : double.PositiveInfinity));
+									var snowStreetDistance = rural ? distance + .24 + .29 - ruralWidth : distance;
+									var boundaryDistance = -snowEdge;
+									if (material == "snow" && !wet && !naturalBank && !footpath)
+									{
+										var nearest = double.PositiveInfinity;
+										var donor = "snow";
+										foreach (var neighbor in bareNeighbors)
+										{
+											var dx = Math.Max(0, Math.Abs(pu - neighbor.U) - .5); var dy = Math.Max(0, Math.Abs(pv - neighbor.V) - .5);
+											var d = Math.Sqrt(dx * dx + dy * dy);
+											if (d < nearest)
+											{
+												nearest = d;
+												donor = neighbor.Pad == "court" ? "civic-paving" : neighbor.Pad == "paving" ? "paving" : neighbor.Pad == "yard" ? "yard" : (rowDistance <= columnDistance) != p.Reflected ? "dirt-fall" : "dirt-rise";
+											}
+										}
+										var roadEdge = distance - (rural ? ruralWidth : .62);
+										var nearUrbanRoad = roadEdge < .45 && rural && IsUrbanTerrain(p,
+											rowDistance <= columnDistance ? pu : col?.Fixed ?? pu,
+											rowDistance <= columnDistance ? row?.Fixed ?? pv : pv);
+										if (roadEdge >= 0 && roadEdge < Math.Min(nearest, .45) && !nearUrbanRoad)
+										{
+											nearest = roadEdge;
+											donor = rural ? ((rowDistance <= columnDistance) != p.Reflected ? "dirt-fall" : "dirt-rise") : "paving";
+										}
+										if (nearest < .45) { material = donor; boundaryDistance = nearest; }
+									}
+									var snowCover = material != "water" && material != "snow" && !abutment && !footpath && !clearedSnow && snowStreetDistance > .62 ?
+										(naturalBank ? WinterPatchCover(p.Seed, pu, pv, snowStreetDistance, snowEdge) :
+											Math.Max(WinterPatchCover(p.Seed, pu, pv, snowStreetDistance, double.PositiveInfinity), WinterBoundaryCover(p.Seed, pu, pv, boundaryDistance))) : 0;
+									if (rural && footpath && distance > ruralWidth)
+									{
+										var edge = pathDistance;
+										snowCover = Math.Max(.08 + SnowNoise(p.Seed ^ 0x6851u, pu * 2.2, pv * 2.2) * .16, Math.Min(.95, Math.Max(0, (edge - pathWidth * .65) / (pathWidth * .35))));
+									}
+									if (safeRural && !naturalBank && distance > ruralWidth + .12 && (material == "snow" || footpath) && (farmPatches.Length > 0 || farmTracks.Length > 0))
+									{
+										var cover = RuralDirtCover(p.Seed, pu, pv, farmPatches, farmTracks);
+										if (cover > 0)
+										{
+											snowCover = 1 - Math.Max(cover, footpath ? 1 - snowCover : 0);
+											material = footpath ? ((rowDistance <= columnDistance) != p.Reflected ? "dirt-fall" : "dirt-rise") : "farm-earth";
+										}
+									}
+									var roughRoad = rural && !naturalBank && !visualWater && distance < ruralWidth;
+									var alongRoad = rowDistance <= columnDistance ? pu : pv;
+									var acrossRoad = rowDistance <= columnDistance ? pv - (row?.Fixed ?? 0) : pu - (col?.Fixed ?? 0);
+									if (roughRoad)
+									{
+										snowCover = Math.Max(snowCover, RuralRoadSnowCover(p.Seed, alongRoad, acrossRoad));
+										if (Math.Abs(Math.Abs(acrossRoad) - .13) > .04) material = "farm-earth";
+									}
+									if (material == "farm-earth" && SnowNoise((p.Seed ^ 0x6321u) ^ 0x7253u, pu * .75, pv * .75) * .8 + SnowNoise((p.Seed ^ 0x6321u) ^ 0x3a15u, pu * 3, pv * 3) * .2 > .61)
+										material = "farm-earth-alt";
+									var endDistance = Math.Min(pu - p.RiverReach[0], p.RiverReach[1] - pu);
+									var endBank = urban && !abutment && (promenade || ((material == "paving" || material == "quay-paving") && bank < 3.5 && distance > .62)) &&
+										endDistance < 2 && endDistance < .35 + SnowNoise(p.Seed ^ 0x2781u, pu * 2, pv * 2) * 1.25;
+									if ((naturalBank && !visualWater) || endBank)
+									{
+										material = "farm-earth";
+										snowCover = Math.Max(0, Math.Min(1, ((bank - 1.5) / bankWidth - .08 + SnowNoise(p.Seed ^ 0x3581u, pu * .9, pv * .9) * .35) / .48));
+										if (SnowPixelVisible(p.Seed, pu, pv, snowCover))
+										{
+											if (!wet) continue;
+											material = "snow";
+										}
+										snowCover = 0;
+									}
+									var outerEdge = Math.Min(Math.Min(outerWest ? pu - u + .5 : double.PositiveInfinity, outerEast ? u + .5 - pu : double.PositiveInfinity),
+										Math.Min(outerNorth ? pv - v + .5 : double.PositiveInfinity, outerSouth ? v + .5 - pv : double.PositiveInfinity));
+									var outerRoad = !rural && !promenade && !abutment && !clearedSnow && distance < .62 &&
+										(material == "asphalt" || material == "paving") && !double.IsInfinity(outerEdge);
+									if (outerRoad) snowCover = Math.Max(snowCover, CityShoulderSnow(p.Seed, pu, pv, outerEdge));
+									var hardscapeEdgeSnow = !rural && !promenade && !abutment && !clearedSnow && !formalPaving && distance >= .62 &&
+										double.IsFinite(snowEdge) && snowEdge < .45 && (material == "paving" || material == "court" || material == "civic-paving" || material == "yard");
+									var cutSnow = !wet && !naturalBank && (rural || outerRoad || hardscapeEdgeSnow);
+									if (cutSnow && snowCover > 0 && SnowPixelVisible(p.Seed, pu, pv, snowCover)) continue;
 									if (material == "snow" && !wet) continue;
+									if (material == "asphalt" && SnowNoise(p.Seed ^ 0x7253u, pu * .75, pv * .75) * .8 + SnowNoise(p.Seed ^ 0x3a15u, pu * 3, pv * 3) * .2 > .61)
+										material = "asphalt-repair";
 									var sample = kit.Samples[material == "court" ? "paving" : material]; var gx = (int)Math.Round((p.Reflected ? v - u : u - v) * 64.0 + x - 64); var gy = (int)Math.Round((u + v) * 32.0 + y - 32);
 									var sx = ((gx % sample.Width) + sample.Width) % sample.Width; var sy = ((gy % sample.Height) + sample.Height) % sample.Height;
-									if (material == "dirt-fall" || material == "dirt-rise" || material == "civic-paving" || material == "quay-paving")
+									if (material == "farm-earth" || material == "farm-earth-alt" || material == "dirt-fall" || material == "dirt-rise" || material == "civic-paving" || material == "quay-paving" || material == "yard")
 									{
 										var tileU = (int)Math.Floor((gx * sample.Height + gy * sample.Width) / (double)(sample.Width * sample.Height));
 										var tileV = (int)Math.Floor((-gx * sample.Height + gy * sample.Width) / (double)(sample.Width * sample.Height));
 										sx = gx - (tileU - tileV) * sample.Width / 2 + sample.Width / 2;
 										sy = gy - (tileU + tileV) * sample.Height / 2;
+									}
+									if (roughRoad && (material == "dirt-fall" || material == "dirt-rise") &&
+										RuralRoadFlip(p.Seed, alongRoad, rowDistance <= columnDistance ? row.Fixed : col.Fixed))
+									{
+										sx = sample.Width - 1 - sx; sy = sample.Height - 1 - sy;
 									}
 									if (material == "paving" || material == "court")
 									{
@@ -303,8 +521,23 @@ namespace OpenRA.Mods.CA.MapGeneration
 										sx = gx - (int)Math.Floor(sampleU) * 64 + (int)Math.Floor(sampleV * 2) * 32 + 97;
 										sy = gy - (int)Math.Floor(sampleU) * 32 - (int)Math.Floor(sampleV * 2) * 16 + 39;
 									}
+									if (material == pathName) { sx = pathX; sy = y; }
+									if ((material == "farm-earth" || material == "farm-earth-alt") && sample.Pixels[(sy * sample.Width + sx) * 4 + 3] != 255)
+									{
+										sample = kit.Samples["dirt"];
+										sx = ((gx % sample.Width) + sample.Width) % sample.Width;
+										sy = ((gy % sample.Height) + sample.Height) % sample.Height;
+									}
 									var src = (sy * sample.Width + sx) * 4; var dst = (((my - y0) * 32 + y) * cw + (mx - x0) * 128 + (my % 2) * 64 + x) * 4;
 									Buffer.BlockCopy(sample.Pixels, src, buffer, dst, 4); any = true;
+									if (!cutSnow && snowCover > 0)
+									{
+										var snow = kit.Samples["snow"];
+										var snowX = ((gx % snow.Width) + snow.Width) % snow.Width;
+										var snowY = ((gy % snow.Height) + snow.Height) % snow.Height;
+										var snowSrc = (snowY * snow.Width + snowX) * 4;
+										for (var c = 0; c < 3; c++) buffer[dst + c] = (byte)Math.Floor(buffer[dst + c] * (1 - snowCover) + snow.Pixels[snowSrc + c] * snowCover + .5);
+									}
 								}
 						}
 					if (!any) continue;
@@ -324,7 +557,8 @@ namespace OpenRA.Mods.CA.MapGeneration
 					}
 					var cx = Math.Min(width - 1, x0 + 4); var cy = Math.Min(height - 1, y0 + 4);
 					var ox = x0 * 128 - 64 + cw / 2 - cx * 128 - (cy % 2) * 64; var oy = y0 * 32 - 32 + ch / 2 - cy * 32;
-					var key = Convert.ToHexString(SHA256.HashData(buffer)) + ":" + ox + ":" + oy;
+					using var sha256 = SHA256.Create();
+					var key = BitConverter.ToString(sha256.ComputeHash(buffer)).Replace("-", "") + ":" + ox + ":" + oy;
 					if (!cache.TryGetValue(key, out var id))
 					{
 						id = "urban.runtime.floor." + cache.Count; var image = "art/" + id + ".png";

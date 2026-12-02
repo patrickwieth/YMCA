@@ -1,5 +1,204 @@
 # Urban implementation / acceptance checkpoint
 
+**Latest — driving-lane clearance and ground boundaries:** [urban-street-clearance.md](urban-street-clearance.md).
+All 77 building cuts have source-native lower-support envelopes. Placement rejects
+stairs/plinths/wall bases on driving lanes while allowing narrower sidewalks.
+Urban street caps and real-snow paving boundaries finished; formal forecourts and
+water/bridge coverage protected. Street grid, blocks, starts, resources and river
+geometry retained. 104 TS / 33 Python, 1,920-case visual-clearance sweep, native
+2–16 plus extra 16P seeds, export/pixel parity and occupation pass. Typed-array
+validation matches independent flood fill; 256 MiB unchanged. Installed menu/start
+`urban-TyHQf7`, direct debug starter checked. Fresh maps required. User authorized
+commit/push on isometric, NOT release/deployment. Protected Conyard excluded.
+
+**Previous — commerce, supplied-building coverage and income density:** [urban-commerce-art.md](urban-commerce-art.md).
+Four new residential-income motifs plus the previously archived refinery now bind
+actual runtime art. Former rural-frontage cuts are placed in town, not farms.
+All building-source files in the 117-PNG supplied folder observed across 14 maps;
+remaining non-catalog files are path sources/one fire vehicle. One bank and one
+residential objective per player; 1–2 industrial objectives/player. ALL income
+interiors have no outward fire; interior fights/takeover/payout/evacuation tested
+natively (`tbfxiQ`). 100 TS, 32 Python, 1,920 plans, native 2–16 + extra 16P seeds,
+export/pixel parity pass; 256 MiB unchanged. Installed menu/start `urban-w6jmWW`.
+Fresh maps required. General capacity tuning and controlled-housing bank bonus are
+still proposals. Mono API compatibility fixed locally and netstandard2.1 compiled
+in isolation; no actual Mono execution/remote CI claim. No commit/push/release.
+
+**Previous — connected residential courtyard pockets:** [urban-residential-courts.md](urban-residential-courts.md).
+Housing interiors now get bounded connected seating/play/garden groups where space
+allows, not lone scattered props. Existing buildings, blocks, streets, resources,
+starts and rural groups/ground unchanged. Native views reviewed; installed menu/start
+`urban-DMNpZN`, direct debug starter checked. 99 TS / 30 Python, 1,920-case sweep and
+native 2–16/parity pass after allocation optimizations (256 MiB unchanged).
+**Capacity/income discussion:** [urban-economy-proposal.md](urban-economy-proposal.md).
+Refinery already exists; proposed residential market and controlled-housing bank
+bonus are NOT activated. Existing capacity/payment rules retained. No release.
+
+**Previous — evacuation fix and rural/canal transitions:** [urban-exits-and-banks.md](urban-exits-and-banks.md).
+Reproduced AS unload resetting infantry's centre inside the building after choosing a
+valid exit. Fixed physical placement, immediate-order interruption, Urban opt-in blocked
+retry and idle blocker nudging. Six real occupants now exit and can walk away; actual
+button action remains available with tooltip statistics off. Registered engine patch.
+Earth-road wheel lanes separated from soil, farm paths varied/rounded, narrow natural
+bank margins and quay-end paving recovery. Full plans unchanged. 97 TS / 30 Python,
+1,920-case sweep and native 2–16/parity pass. Six-unit native `MEe7Ez`; installed
+menu/start `urban-FQEUUX`; installed AS/CA DLLs match that tested build exactly. No release.
+
+**Previous — opaque rural ground and asphalt perimeter finish:** [urban-ground-finish.md](urban-ground-finish.md).
+User rejected the farm-earth veil/cyan triangles and requested more asphalt variation.
+Rural snow margins now expose actual terrain between opaque ground pixels. Full dirt
+source diamond for courts, wheel wear only on circulation; varied asphalt repairs,
+irregular crack placement and exterior snow contours. Detached dirt slivers removed.
+Interior city/coast treatment retained; full plans unchanged. Native views reviewed,
+95 TS / 27 Python tests, native 2–16/parity and 1,920-case sweep pass. Installed
+menu/start `urban-DZAcso`; direct debug starter checked. No release.
+
+**Previous — four-sided farms and larger snow-feathered earth:** [urban-four-sided-farms.md](urban-four-sided-farms.md).
+Additional farms now use suitable frontage beyond both approach roads as well as
+both existing side edges. Larger working courts join earth around actual building
+footprints; broader irregular snow margins replace abrupt small stamps. Protected
+land constrains individual lobes, not a hard rectangular clip. All existing buildings,
+blocks, streets, starts/resources and urban sub-blocks preserved in six comparisons.
+Native views reviewed; installed menu/start `urban-iCwy8J`, direct debug starter checked.
+93 TS / 27 Python tests, native 2–16/parity and 1,920-case sweep pass. No release.
+
+**Previous — rough roads to the physical map edges / opposite-side farms:** [urban-road-edges.md](urban-road-edges.md).
+Main rough approaches reach the actual rectangular map boundary, not just logical
+planning bounds. Seeded source-orientation stretches and changing snow between wheel
+lanes/shoulders reduce repetition without rescaling art. Farm placement now supports
+opposite-side street entrances, including compact 2P plots. Fading farm trails remain
+separate. Native road ends and opposite farms inspected. Installed menu/start
+`urban-lE1Hmq`, direct debug starter checked. City/industry buildings, starts/resources,
+sub-blocks, bridges and non-approach streets unchanged in six comparisons. No release.
+
+**Previous — rural earth and fading snow tracks:** [urban-rural-snow-tracks.md](urban-rural-snow-tracks.md).
+User accepts the hard city edge; keep it. Added irregular worn dirt around existing
+farm courts, partly snow-covered narrow paths and outward tracks fading to zero.
+No building/road/actor/access changes in this ground pass. Native 4/8/12/16 views
+inspected, first overly round dirt patches revised. Installed menu/start `urban-I70U0d`;
+direct debug starter generates the updated ground. No release.
+
+**Previous — rural outskirts compounds:** [urban-rural-compounds.md](urban-rural-compounds.md).
+Explicit rural house/outbuilding selection replaces the misleading broad village
+pool; paired homesteads, compact varied courts/shared approaches and irregular groves
+replace sparse frontage rows. Urban-looking fringe families retired from new layouts,
+original sources retained. Native 2/4/8/12/16 views inspected and corrected for repeated
+T layouts/obscured outbuildings. Installed menu/start `urban-Wzp6YL`; direct Urban
+starter uses this runtime. Accepted non-village buildings/starts/roads/economy/planning
+identical in six before/after cases. No release. Existing maps remain unchanged.
+
+**Previous — supplied winter farm art / approved NN derivatives:** [urban-farm-art.md](urban-farm-art.md).
+Five new supplied assets imported without changing originals; clean half-size
+house/stable/greenhouse/shelter and quarter-size well. Actual generated/native
+bindings verified individually. Rural source-facing handled; yard scenery restricted
+to actual village hosts, not nearby apartment/factory edges. Installed 4P menu/start
+`urban-Bn2Rr9`. This is art integration, NOT the pending farm-compound/density grammar.
+
+**Previous — industrial perimeter correction:** [urban-industrial-snow-edge.md](urban-industrial-snow-edge.md).
+Preserved the liked industrial layout. Exterior loading-door circulation now renders
+as passable snow rather than a paved frame/isolated entrance pads. Logical plans
+and terrain binaries identical against six archived packages. Both reflections and
+8P edge views checked; installed 4P menu/start `urban-lalQpG`. Next user-requested
+scope: outskirts with looser wooden/farm groups, not implemented in this pass.
+
+**Previous — public-space roles and independent picnic furniture:** [urban-space-roles.md](urban-space-roles.md).
+Garden/play/square roles now drive furnishings, destinations and planting. One new
+source-pixel picnic group (table + two benches) is actually bound and placed;
+small formal paved pockets and bounded exterior industrial paving added. Native
+4/8/12P views and picnic focus reviewed; installed 4P menu/start `urban-OdKbd6`.
+Player building areas untouched: the user's isolated fenced structure was an AI
+construction yard, not a city-placement defect. Residential grouping remains open.
+
+**Previous — team size and crossings:** [urban-team-size-and-bridges.md](urban-team-size-and-bridges.md).
+User likes the direction; preserve it. Crossings now `ceil(players/2)+1`; logical
+size grows from 56 at 2P to 64 at 4P, then +8 per pair through 112 at 16P.
+Extra crossings join quay roads without slicing housing. 2/4/8/16P native movement
+checks pass, 2–16 native matrix within unchanged budget; installed 4P menu/start
+`urban-eAMsqk`. New maps required. Finer spatial-composition work remains open.
+
+**Previous — hybrid block-layout WFC:** [urban-neighborhood-wfc.md](urban-neighborhood-wfc.md).
+Actual seeded entropy collapse, bidirectional propagation and bounded backtracking
+select compatible land-use templates before actor packing. Compact-court grammar
+and real garden-facing parcels are integrated. The pure solver runs inside Jint
+without Node/module loading; regular 4P menu/start verified (`urban-tyrlQN`).
+This is the first block-layout WFC integration, NOT building-level WFC or blanket
+artistic acceptance. Detailed scope, corrected failures and next finer grammar in doc.
+
+**Previous — destination-based public spaces:** [urban-destinations.md](urban-destinations.md).
+Park routes serve gathering areas rather than stamped crosses; redundant local
+loops/stubs are pruned with destination/access protection. Fewer automatic civic
+wings, bounded landmark reuse, real entrance forecourts and campus planting.
+Shared village lanes and garden-edge silhouette preferences. Native 4P/8P/12P
+and fringe views reviewed; installed 4P menu/start passed (`urban-0A3bVf`).
+Native 15P allocation regression fixed without raising the interpreter limit.
+
+**Previous — neighbourhood integration:** [urban-place-making.md](urban-place-making.md).
+Textured work yards without industrial ground halos, connected fringe details,
+rural approaches without house platforms, interior park gathering routes/seating,
+distinct bank facade streams and corrected low-roof repetition/underfilled plots.
+Iterated native 4P/8P/12P views; final fringe road-end review. Installed after a fresh
+no-game check; actual 4P menu/start passed (`urban-k1kx4Z`). New maps required.
+
+**Previous — whole actor-art alpha audit:** [urban-alpha-audit.md](urban-alpha-audit.md).
+External building slabs, vehicle backdrop residues, keeper-house bridge fragment
+and remaining public-object ground tiles corrected. Independent play equipment,
+fixed building source anchors/occupancy, source-pixel and native-closeup checks.
+Final regular installation and fresh 4P menu/start verified (`urban-xy4fve`).
+Originals and historical packages retained; generate new maps for corrected art.
+
+**Previous — compact neighbourhoods:** [urban-compact-quarters.md](urban-compact-quarters.md).
+Fixed small-map fringe classification that swallowed the housing districts, split
+oversized bank blocks with paired streets, and replaced repetitive civic quarters
+with housing in ordinary residential blocks. Native 4P/8P/12P reviewed; installed
+4P menu generation/start verified. New maps required; original art/snow/paths retained.
+
+**Previous — independent park furniture / cottage slab:**
+[urban-public-space-rework.md](urban-public-space-rework.md). Bench, bin and two bare
+trees are separate path-aware actors on native ground; baked park islands retired
+from new layouts. Winter cottage outer terrain side wall removed, foundation and
+stairs retained. Native 8P/12P views reviewed, final regular build installed and
+fresh 8P menu/start verified. Originals and previous cut versions preserved.
+
+**Latest — settled snow on hardscape:** [urban-snow-integration.md](urban-snow-integration.md).
+Ground patches, edge accumulation and cleared access were iterated against native
+2P/8P/12P views. Subsequent side-edge corrections: `urban-snow-edges.md`; preserve
+the user-approved middle and narrow paths. Regular engine now installed after the
+game exited; fresh 8P menu generation/start verified. The bridge-keeper cut remains open.
+
+**Previous priority — comparable river banks:** see
+[urban-bank-fairness.md](urban-bank-fairness.md). Paired district/road/civic planning
+and bank-aware building allocation replace the earlier systematic one-bank bias.
+Native small/8P views reviewed; no full-match balance certification. Ground snow
+was subsequently addressed in the linked snow pass; the bridge-keeper art was not.
+
+**Latest supplied-art/generation loops:** [urban-loop-review.md](urban-loop-review.md).
+Replacement minibus is now bound beside police sedans at Scale 0.5, including the
+corrected opaque-background mask. Small-map pumpjack placement failures fixed;
+rejected raised parking motif excluded. Prototype regenerated and natively tested;
+TS suite is now fully green. Fresh 16-player menu/start and short 16-bot run completed.
+See the linked scope/evidence instead of interpreting earlier checkpoints as current.
+
+**User visual rejection / correction pass:** see
+[urban-visual-corrections.md](urban-visual-corrections.md). Service vehicles now
+render at half size; rejected-perspective police van excluded pending replacement
+(two police sedans instead). Snow holes and walkway-cell material seams no longer
+cut through paved surfaces. Broader visual review remains open; earlier smoke-test
+success is not artistic acceptance.
+
+**Supplied path kit (2026-11-30):** [urban-path-kit.md](urban-path-kit.md) records the
+new source-cut/mirrored footpaths and alleys, native junction integration and review.
+**Service parking (2026-11-30):** [urban-service-vehicles.md](urban-service-vehicles.md)
+records the smaller supplied fire engine, police sedan and police van now bound
+and parked at their respective stations, with clear driveways and native review.
+
+**Local neighborhood-layout update (2026-11-29):** see
+[urban-neighborhood-blocks.md](urban-neighborhood-blocks.md). Mixed sub-blocks,
+exclusive service compounds, connected park paths and revised ground rendering are
+implemented and locally built. The checkpoint below describes the preceding
+`a90bdcf1` layout; its every-family-per-map policy and performance numbers are not
+acceptance of the new layout. Original source plinths and emergency-vehicle artwork
+remain open, as does the separately identified stale static-prototype fixture.
+
 **Next session starts at [urban-next-session.md](urban-next-session.md): prioritized
 remaining work, reproduction commands and committed-vs-local evidence scope.**
 

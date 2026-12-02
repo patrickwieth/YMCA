@@ -19,6 +19,9 @@ namespace OpenRA.Mods.CA.Traits
 		public readonly bool LoweredCliffFoot = false;
 		public readonly ushort LoweredGroundTemplate = 1000;
 		public readonly CPos[] CorridorCells = Array.Empty<CPos>();
+		// Diagnostic opt-in for open parks: follow the painted route without
+		// making otherwise traversable snow into artificial blocking terrain.
+		public readonly CPos[] CorridorWaypoints = Array.Empty<CPos>();
 		public readonly bool GroundRoute = false;
 		public readonly bool ValidateTerrainTilt = false;
 		public readonly bool ExpectTerrainTilt = false;
@@ -70,6 +73,11 @@ namespace OpenRA.Mods.CA.Traits
 			if (++ticks == 1)
 			{
 				start = self.Location;
+				if (info.CorridorWaypoints.Length > 0 && (info.CorridorWaypoints.Length < 2 ||
+					info.CorridorWaypoints[0] != start || info.CorridorWaypoints.Last() != info.CliffBottom ||
+					info.CorridorWaypoints.Any(c => !info.CorridorCells.Contains(c)) ||
+					info.CorridorWaypoints.Zip(info.CorridorWaypoints.Skip(1), (a, b) => (a - b).LengthSquared).Any(d => d != 1)))
+					throw new InvalidOperationException("Invalid explicit park route: " + self.Info.Name);
 				if (start != info.CliffTop || map.Height[start] != 0 || map.Height[info.CliffBottom] != 0 ||
 					map.Ramp[start] != 0 || map.Ramp[info.CliffBottom] != 0 || map.Tiles[start].Type != info.LoweredGroundTemplate || map.Tiles[info.CliffBottom].Type != info.LoweredGroundTemplate ||
 					mobile.Locomotor.MovementCostToEnterCell(self, start, info.CliffBottom, BlockedByActor.None, null) == PathGraph.MovementCostForUnreachableCell ||
@@ -81,13 +89,25 @@ namespace OpenRA.Mods.CA.Traits
 			if (ticks == 10 || (stage == 1 && ticks == returnAt))
 			{
 				WriteResult(info.ResultPath, $"LOWERED PATH BEGIN {self.Info.Name}: leg {stage}, tick {ticks}.");
-				var path = mobile.PathFinder.FindPathToTargetCell(self, new[] { self.Location }, target, BlockedByActor.Immovable);
-				WriteResult(info.ResultPath, $"LOWERED PATH END {self.Info.Name}: {path.Count} cells.");
-				if (info.CorridorCells.Length > 0 && path.Any(c => !info.CorridorCells.Contains(c)))
-					throw new InvalidOperationException("Native route bypasses the declared alley: " + self.Info.Name);
-				if (path.Count == 0 || path.Any(c => map.Height[c] != 0 || map.Ramp[c] != 0))
-					throw new InvalidOperationException("Lowered cliff path is not flat: " + self.Info.Name);
-				self.QueueActivity(false, mobile.MoveTo(target));
+				var points = info.CorridorWaypoints.Length == 0 ? new[] { target } :
+					(stage == 0 ? info.CorridorWaypoints : info.CorridorWaypoints.Reverse()).Skip(1).ToArray();
+				var from = self.Location;
+				var queued = false;
+				var pathCells = 0;
+				foreach (var point in points)
+				{
+					var path = mobile.PathFinder.FindPathToTargetCell(self, new[] { from }, point, BlockedByActor.Immovable);
+					if (info.CorridorCells.Length > 0 && path.Any(c => !info.CorridorCells.Contains(c)))
+						throw new InvalidOperationException("Native route bypasses the declared alley: " + self.Info.Name);
+					if (path.Count == 0 || path.Any(c => map.Height[c] != 0 || map.Ramp[c] != 0))
+						throw new InvalidOperationException("Lowered cliff path is not flat: " + self.Info.Name);
+					pathCells += path.Count;
+					self.QueueActivity(queued, mobile.MoveTo(point));
+					queued = true;
+					from = point;
+				}
+
+				WriteResult(info.ResultPath, $"LOWERED PATH END {self.Info.Name}: {pathCells} cells, {points.Length} segment(s).");
 			}
 			if (self.Location == target && self.IsIdle)
 			{

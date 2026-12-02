@@ -1,5 +1,14 @@
 # Local isometric engine extension
 
+`urban-garrison-exit-control.patch` follows `garrison-blocked-exit.patch`.
+It fixes AS unloading resetting the visible unit position back inside its building,
+and makes immediate unload orders interrupt prior activities. The new
+`RetryBlockedUnload` setting defaults off; Urban civilian rules opt in so blocked
+exits retain and retry the request. This is a targeted legacy garrison bug fix,
+not a change to speed/damage multipliers. `test_urban_garrison_exit.py` checks patch
+round-trip persistence; `UrbanOccupationProbe` verifies UI evacuation, blocked-exit
+retry, correct physical exit position and subsequent walking in the real engine.
+
 The generated `engine/` directory is ignored by Git. This checkpoint includes
 `isometric-selection-decoration.patch` to preserve the local modular engine changes
 alongside the mod code: selection geometry, sprite construction/preview behavior,

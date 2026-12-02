@@ -33,6 +33,14 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
     assert(rules.includes('LoadGarrisonerBotModuleCA@URBAN:'));
     assert(rules.includes('UseUrbanIncomeBuildings: true'));
     assert(rules.includes('OwnerChangedAffectsGarrisoners: false'));
+    const incomeRules=[...rules.matchAll(/^URBAN\.GENERATED\.OBJECT\.\d+:\n(?:\t[^\n]*\n)*/gm)].map(m=>m[0]).filter(r=>r.includes('\tUrbanIncomeBuilding:'));
+    assert(incomeRules.length>0);
+    for(const body of incomeRules) {
+      assert(!body.includes('URBAN-CIVILIAN-GARRISON') && !body.includes('AttackOpenTopped:') && !body.includes('AutoTarget:'), 'Income interiors must never inherit outward garrison fire');
+      assert(body.includes('CombatMilliseconds: 4000'));
+      if(body.includes('Income: 10\n')) assert(body.includes('Capacity: 4\n'));
+    }
+    assert(incomeRules.some(r=>r.includes('Income: 10\n')), 'Residential income is actor-bound, not merely catalogued');
     const buildingRules = rules.match(/^URBAN\.GENERATED\.OBJECT\.\d+:\n(?:\t[^\n]*\n)*/gm) ?? [];
     let houses = 0;
     for (const block of buildingRules) {
@@ -57,6 +65,28 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
     assert(floorSequences.length > 0);
     for (const [, sequence] of floorSequences)
       assert.equal(Number(sequence.match(/ZOffset: (-?\d+)/)?.[1]), groundLayerDepth(width, height), 'Water/ground chunks must never occlude quay faces');
+    // Resolve the actual placed ground sprites, not only the source texture.
+    const chunks: { left: number; top: number; width: number; height: number; pixels: Buffer }[] = [];
+    for (const actor of yaml.matchAll(/\tActor\d+: (urban\.generated\.floor\.\d+)\n\t\tOwner: Neutral\n\t\tLocation: (-?\d+),(-?\d+)/g)) {
+      const sequence = floorSequences.find(m => m[0].startsWith(actor[1] + ':'))![1];
+      const filename = sequence.match(/Filename: (.+)/)![1];
+      const offset = sequence.match(/Offset: ([^\n]+)/)![1].split(',').map(Number);
+      const image = await sharp(files[filename]).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const a = Number(actor[2]), b = Number(actor[3]);
+      const mu = Math.floor((a - b) / 2), mv = a + b;
+      chunks.push({ left: mu * 128 + (mv % 2) * 64 + offset[0] - image.info.width / 2,
+        top: mv * 32 + offset[1] - image.info.height / 2, width: image.info.width, height: image.info.height, pixels: image.data });
+    }
+    assert(chunks.length > 0);
+    for (const [l,t,r,b] of plan.civicAprons) for (let u=l;u<r;u++) for (let v=t;v<b;v++) {
+      const [x,y] = cityPoint(plan,u,v), cx=x+plan.size/2+8, cy=y-plan.size/2;
+      const mu=Math.floor((cx-cy)/2), mv=cx+cy;
+      for (const [dx,dy] of [[0,0],[-48,0],[48,0],[0,-24],[0,24],[-24,-8],[24,8]]) {
+        const px=mu*128+(mv%2)*64+dx, py=mv*32+dy;
+        assert(chunks.some(c => px>=c.left && px<c.left+c.width && py>=c.top && py<c.top+c.height &&
+          c.pixels[((py-c.top)*c.width+px-c.left)*4+3] === 255), `Missing opaque ground (paving or settled snow) at forecourt ${u},${v}, sample ${dx},${dy}`);
+      }
+    }
     const [riverLeft, riverRight] = urbanRiverReach(plan);
     assert.equal((yaml.match(/: urban\.generated\.quay\./g) ?? []).length, ((riverRight - riverLeft) * 2 - plan.crossings.length * 2) * 2, 'Both city banks must be edged, interrupted only at bridge mouths');
     for (let mu = 0; mu < width; mu++) for (let mv = 0; mv < height; mv++) {
@@ -87,10 +117,14 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
     for (const object of variants.values()) {
       const cut = catalog.find((a: { id: string }) => a.id === object.asset);
       const original = await readFile(new URL(cut.output, root));
-      const mirrored = object.mirrored !== (plan.reflected && (!!object.entrance || cut.category.startsWith('courtyard') || cut.category === 'river-prop'));
+      const mirrored = object.mirrored !== (plan.reflected && (!!object.entrance || cut.category.startsWith('courtyard') || cut.category === 'river-prop' || cut.category === 'service-vehicle' || cut.category === 'park-furniture'));
       const expected = await (mirrored ? sharp(original).flop() : sharp(original)).ensureAlpha().raw().toBuffer();
       const actual = await sharp(files[`urban/urban.generated.object.${i++}.png`]).ensureAlpha().raw().toBuffer();
       assert.deepEqual(actual, expected, `${object.asset}: native pixels must survive reflection exactly`);
+      assert(!cut.runtimeExclusionReason, 'Rejected camera perspectives must not be placed');
+      const sequence = decode(files['urban-sequences.yaml']).split(`urban.generated.object.${i - 1}:\n`)[1]?.split(/^\S/m)[0];
+      assert.equal(Number(sequence?.match(/Scale: ([\d.]+)/)?.[1]), cut.category === 'service-vehicle' ? .5 : 1,
+        'Scale vehicles at render time without altering approved source pixels or building scale');
       if (object.waterDecoration) {
         const block = rules.split(`URBAN.GENERATED.OBJECT.${i - 1}:\n`)[1]?.split(/^\S/m)[0];
         assert(block?.includes('OccupiesSpace: false'));

@@ -1,9 +1,86 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { generateCity, validateCity, roadAt, waterAt, districtForAsset, riverCenterAt, urbanRiverReach, cityPoint, cells, buildingFootprint, type CityAsset, type CityObject } from './CityGenerator.js';
+import { RURAL_HOMES, RETIRED_RURAL_FRONTAGES, generateCity, validateCity, roadAt, waterAt, districtForAsset, riverCenterAt, urbanRiverReach, cityPoint, cells, buildingFootprint, type CityAsset, type CityObject } from './CityGenerator.js';
 import { urbanAccessProbes } from './UrbanAccessProbes.js';
 const catalog: CityAsset[] = JSON.parse(readFileSync(new URL('../../art-source/urban-warfare/cutout-catalog.json', import.meta.url), 'utf8'));
+test('team scaling adds one crossing per player pair plus one, with connected separated mouths', () => {
+  for (let players = 2; players <= 16; players++) for (const seed of [0, 1, 7, 42, 3189639203]) {
+    const plan = generateCity(seed, players, catalog);
+    assert.equal(plan.size, 56 + Math.ceil((players - 2) / 2) * 8);
+    assert.equal(plan.crossings.length, Math.ceil(players / 2) + 1);
+    for (const [i, u] of plan.crossings.entries()) {
+      if (i) assert(u - plan.crossings[i - 1] >= 4);
+      for (let v = plan.river - 3; v <= plan.river + 3; v++) assert(roadAt(plan, u, v));
+      for (const v of [plan.river - 3, plan.river + 3])
+        assert(plan.streets.some(s => s.axis === 'u' && s.fixed === v && s.start <= u && s.end >= u), 'Both bridge mouths must join the bank road');
+    }
+    validateCity(plan);
+  }
+});
+test('integer reachability keys cannot wrap an out-of-map objective onto the opposite edge', () => {
+  const p=generateCity(42,4,catalog);
+  p.resources.push([-1,p.size+1]);
+  assert.throws(()=>validateCity(p),/Unreachable start, resource or entrance/);
+});
+test('residential courtyard groups have a purpose, shared access and no isolated prop fallback', () => {
+  const kinds=new Set<string>(); let count=0;
+  for(const [players,seed] of [[4,1],[4,42],[8,1],[12,42],[16,1]]) {
+    const p=generateCity(seed,players,catalog); validateCity(p);
+    const walks=new Set(p.walkways.map(([u,v])=>`${u},${v}`));
+    const zones=new Set<string>();
+    for(const c of p.residentialCourts ?? []) {
+      count++; kinds.add(c.kind);
+      assert(c.members.length>=2,'No isolated furnishing advertised as a shared court');
+      const z=c.zone.join(','); assert(!zones.has(z)); zones.add(z);
+      assert(walks.has(c.anchor.join(',')),'The gathering point retains an actual connected path');
+      for(const i of c.members) {
+        const o=p.objects[i]; assert(!o.entrance,'Court furnishing must not add garrisons or income');
+        assert(o.u>=c.zone[0] && o.u<c.zone[2] && o.v>=c.zone[1] && o.v<c.zone[3]);
+      }
+    }
+  }
+  assert(count>10); assert.equal(kinds.size,3);
+});
+test('main rough approaches reach both physical map edges, including reflected layouts', () => {
+  for(const players of [2,4,8,12,16]) for(const seed of [1,7,42]) {
+    const p=generateCity(seed,players,catalog), width=p.size+8, height=p.size*2+16;
+    for(const s of p.streets.filter(s=>s.tier==='approach')) {
+      let hits=0;
+      for(let mx=2;mx<width-2;mx++) for(let my=2;my<height-2;my++) {
+        if(mx!==2 && mx!==width-3 && my!==2 && my!==height-3) continue;
+        const [u,v]=cityPoint(p,Math.ceil(my/2)+mx-(p.size/2+8),Math.floor(my/2)-mx+p.size/2);
+        if(v!==s.fixed) continue;
+        assert(roadAt(p,u,v),'The road must not terminate before the real rectangular map boundary'); hits++;
+      }
+      assert(hits>=2);
+    }
+  }
+});
+test('rural compounds can approach real streets from opposite city sides without inventing back doors', () => {
+  for(const players of [2,4,8,12,16]) for(const seed of [1,7,42]) {
+    const p=generateCity(seed,players,catalog), groups=p.ruralCompounds!;
+    assert(groups.some(c=>c.court[0]<p.size/2),'Original rural side retained');
+    assert(groups.some(c=>c.court[0]>p.size/2),'Opposite rural side must not remain empty');
+    assert(groups.some(c=>c.court[1]<6),'Suitable outer frontage above town must support farms');
+    assert(groups.some(c=>c.court[1]>p.size-6),'Suitable outer frontage below town must support farms');
+    for(const c of groups) {
+      const b=p.blocks[c.blockIndex];
+      assert(roadAt(p,...c.approach));
+      assert(c.approach[0]===b.left-1 || c.approach[0]===b.right || c.approach[1]===b.top-1 || c.approach[1]===b.bottom);
+      assert.equal(c.members.filter(i=>p.objects[i].entrance).length,2);
+    }
+  }
+});
+test('narrow small-map work parcels retain both income pairs after service parking', () => {
+  for (const players of [2, 3, 4]) for (const seed of [3189639203, 3598497569]) {
+    const plan = generateCity(seed, players, catalog);
+    validateCity(plan);
+    assert.equal(plan.objects.filter(o => ['soviet-oil-pumpjack', 'soviet-oil-pumpjack-yard'].includes(o.asset)).length, 2);
+    assert.equal(plan.objects.filter(o => ['soviet-compact-refinery', 'soviet-refinery-powerhouse', 'urban-refinery-plant'].includes(o.asset)).length, 2);
+    assert(!plan.objects.some(o => catalog.find(a => a.id === o.asset)?.runtimeExclusionReason));
+  }
+});
 for (const players of [8, 12] as const) {
   test(`${players} players: 64 seeds have connected starts, doors, resources and disjoint footprints`, () => {
     const used = new Set<string>();
@@ -13,11 +90,11 @@ for (const players of [8, 12] as const) {
       const stats = validateCity(plan);
       assert.equal(plan.starts.length, players);
       assert.equal(plan.resources.length, players * 25);
-      assert.equal(plan.objects.filter(o => o.asset === 'soviet-district-bank').length, players === 8 ? 2 : 4);
-      assert.equal(plan.objects.filter(o => ['soviet-oil-pumpjack', 'soviet-oil-pumpjack-yard'].includes(o.asset)).length, 2);
-      assert.equal(plan.objects.filter(o => ['soviet-compact-refinery', 'soviet-refinery-powerhouse'].includes(o.asset)).length, 2);
+      assert.equal(plan.objects.filter(o => o.asset === 'soviet-district-bank').length, players);
+      assert.equal(plan.objects.filter(o => ['soviet-oil-pumpjack', 'soviet-oil-pumpjack-yard'].includes(o.asset)).length, players / 2);
+      assert.equal(plan.objects.filter(o => ['soviet-compact-refinery', 'soviet-refinery-powerhouse', 'urban-refinery-plant'].includes(o.asset)).length, players / 2);
       assert.equal(plan.industrialCenters.length, 2);
-      assert(stats.buildings > 100);
+      assert(stats.buildings >= 100);
       assert(plan.objects.some(o => o.mirrored));
       for (const house of plan.objects.filter(o => o.entrance)) for (const [u, v] of cells(house))
         assert(Math.abs(v - riverCenterAt(plan, u)) >= 3, 'Foundations need clearance from the rendered natural shoreline');
@@ -26,24 +103,28 @@ for (const players of [8, 12] as const) {
       assert.deepEqual(plan, generateCity(seed, players, catalog));
     }
     assert.equal(layouts.size, 64);
-    for (const asset of catalog.filter(a => ['building', 'building-group'].includes(a.category))) assert(used.has(asset.id), `Unused building: ${asset.id}`);
+    for (const asset of catalog.filter(a => ['building', 'building-group'].includes(a.category) && !a.runtimeExclusionReason)) assert(used.has(asset.id), `Unused building: ${asset.id}`);
   });
 }
-test('each reviewed city uses every source building family, not merely the union of many seeds', () => {
-  const structures = catalog.filter(a => ['building', 'building-group'].includes(a.category));
-  assert(structures.length >= 70, 'Original and newly supplied building families must remain available');
+test('neighborhood layouts retain broad per-map variety and all source families across seeds', () => {
+  const used = new Set<string>();
+  const structures = catalog.filter(a => ['building', 'building-group'].includes(a.category) && !a.runtimeExclusionReason);
+  assert(catalog.filter(a => ['building','building-group'].includes(a.category)).length >= 70,
+    'Retired rural frontage sources remain preserved in the catalog');
   for (const players of [8, 9, 12, 16]) for (let seed = 0; seed < 64; seed++) {
     const plan = generateCity(seed, players, catalog);
-    for (const asset of structures)
-      assert(plan.objects.some(o => o.asset === asset.id && o.entrance), `${players}P seed ${seed}: unused family ${asset.id}`);
-    for (const id of ['city-shop-block', 'soviet-village-shop', 'wooden-utility-hall']) {
-      const community = plan.objects.filter(o => o.asset === id);
-      assert(community.length <= (players <= 8 ? 1 : 2), 'Community buildings must not replace most village houses');
-      assert(community.every(o => o.district === 'village'));
-    }
+    const families = new Set(plan.objects.filter(o => o.entrance).map(o => o.asset));
+    families.forEach(id => used.add(id));
+    assert(families.size >= Math.floor(structures.length * .7), 'Paired neighborhoods may reuse appropriate families; they are not an asset showroom');
+    assert(!plan.objects.some(o => RETIRED_RURAL_FRONTAGES.includes(o.asset) && o.district!=='residential'),
+      'Former rural frontage cuts belong in town, never in farm compounds');
+    for (const o of plan.objects.filter(o => o.entrance && o.district==='village'))
+      assert(RURAL_HOMES.includes(o.asset) || ['village-barn','village-livestock-stable','soviet-civic-service-station'].includes(o.asset),
+        `Non-rural building leaked into outskirts: ${o.asset}`);
     for (const object of plan.objects.filter(o => /warehouse|workshop|factory/.test(o.asset)))
       assert.equal(object.district, 'industrial');
   }
+  for (const asset of structures) assert(used.has(asset.id), `Source family lost across layouts: ${asset.id}`);
 });
 
 test('new yards face inward and dense core wings preserve planned courtyard access', () => {
@@ -58,7 +139,7 @@ test('new yards face inward and dense core wings preserve planned courtyard acce
       const parcel = plan.parcels.find(p => p.u === object.u && p.v === object.v)!;
       assert(parcel);
       const block = plan.blocks[parcel.blockIndex];
-      assert(parcel.street.startsWith('court:') || (object.mirrored ? object.u === block.left : object.v === block.top));
+      assert(parcel.street.startsWith('court:') || parcel.street.startsWith('garden-front:') || (object.mirrored ? object.u === block.left : object.v === block.top));
     }
     for (const parcel of plan.parcels.filter(p => p.street.startsWith('court:'))) {
       const block = plan.blocks[parcel.blockIndex];
@@ -72,15 +153,17 @@ test('new yards face inward and dense core wings preserve planned courtyard acce
   assert(innerWings > 0, 'Planned inner wings must actually be usable');
 });
 
-test('supplied urban landscape sites fill courts without blocking protected circulation', () => {
-  const sites = catalog.filter(a => a.category === 'courtyard');
-  assert.equal(sites.length, 7);
-  for (const [seed, players] of [[1, 8], [42, 12], [7, 12], [13, 16]]) {
+test('landscape features belong to planned sites without blocking protected circulation', () => {
+  const used = new Set<string>();
+  const sites = catalog.filter(a => a.category === 'courtyard' && a.id !== 'urban-court-service-yard-wall' && !a.runtimeExclusionReason);
+  assert.equal(sites.length, 3, 'Raised parking and baked park islands are retained as sources, not required runtime decoration');
+  for (const [seed, players] of [[1, 6], [42, 10], [1, 8], [42, 12], [7, 12], [13, 16]]) {
     const plan = generateCity(seed, players, catalog);
     const walkways = new Set(plan.walkways.map(p => p.join(',')));
     for (const asset of sites) {
       const placed = plan.objects.filter(o => o.asset === asset.id);
-      assert(placed.length > 0, `Unused landscape source ${asset.id}`);
+      if (placed.length) used.add(asset.id);
+      assert(!plan.objects.some(o => o.asset === 'urban-court-service-yard-wall' || o.asset === 'urban-court-parking'));
       for (const object of placed) {
         assert(!object.entrance, 'Landscape sites are not new garrisons');
         assert.notEqual(object.district, 'village');
@@ -91,15 +174,45 @@ test('supplied urban landscape sites fill courts without blocking protected circ
     }
     validateCity(plan);
   }
+  for (const asset of sites) assert(used.has(asset.id), `Landscape motif lost across reviewed layouts: ${asset.id}`);
 });
 
-test('every core block cell is occupied or assigned to a real access lane', () => {
+test('public park furniture is independently placed on native ground with clear path access', () => {
+  const furniture = catalog.filter(a => a.category === 'park-furniture');
+  const used = new Set<string>();
+  const excluded = new Set(catalog.filter(a => a.runtimeExclusionReason).map(a => a.id));
+  for (const players of [2, 8, 12, 16]) for (let seed = 0; seed < 16; seed++) {
+    const p = generateCity(seed, players, catalog);
+    const lanes = new Set(p.walkways.map(x => x.join(',')));
+    for (const o of p.objects) {
+      assert(!excluded.has(o.asset));
+      if (!furniture.some(a => a.id === o.asset)) continue;
+      used.add(o.asset);
+      assert.deepEqual([o.width, o.height], [1, 1]);
+      const court=p.residentialCourts?.find(c=>c.members.includes(p.objects.indexOf(o)));
+      assert(!o.entrance, 'Furniture is not a garrison');
+      if(o.access) { assert(court); assert.deepEqual(o.access,court.anchor); }
+      assert(!lanes.has(`${o.u},${o.v}`));
+      assert(p.subBlocks.some(z => z.use === 'park' && o.u >= z.left && o.u < z.right && o.v >= z.top && o.v < z.bottom) ||
+        (court && p.subBlocks.some(z=>z.use==='housing' && o.u>=z.left && o.u<z.right && o.v>=z.top && o.v<z.bottom)),
+        'Furniture belongs to a public park or an explicit connected residential court');
+      if (o.asset === 'urban-park-bench')
+        assert(lanes.has(`${o.u + (o.mirrored ? 0 : 1)},${o.v + (o.mirrored ? 1 : 0)}`), 'Seat faces an actual connected path');
+    }
+    validateCity(p);
+  }
+  for (const asset of furniture) assert(used.has(asset.id), `Furniture never placed: ${asset.id}`);
+});
+
+test('every core cell has a land use, without requiring parks to be filled with blocking sites', () => {
   for (const players of [8, 12, 16]) for (let seed = 0; seed < 16; seed++) {
     const plan = generateCity(seed, players, catalog);
     const assigned = new Set([
       ...plan.objects.flatMap(cells), ...plan.walkways,
       ...plan.trees.map(t => [t.u, t.v]),
       ...plan.services.flatMap(s => [...s.driveway, ...s.roadConnection]),
+      ...plan.subBlocks.flatMap(z => Array.from({ length: (z.right - z.left) * (z.bottom - z.top) }, (_, i) =>
+        [z.left + i % (z.right - z.left), z.top + Math.floor(i / (z.right - z.left))])),
     ].map(p => p.join(',')));
     for (const block of plan.blocks.filter(b => b.district !== 'village'))
       for (let u = block.left; u < block.right; u++) for (let v = block.top; v < block.bottom; v++)
@@ -110,13 +223,11 @@ test('every core block cell is occupied or assigned to a real access lane', () =
       ...plan.objects.flatMap(cells), ...plan.trees.map(t => [t.u, t.v]),
       ...plan.services.flatMap(s => s.driveway),
     ].map(p => p.join(',')));
-    for (const block of plan.blocks.filter(b => b.district !== 'village'))
-      for (let u = block.left; u <= block.right - 3; u++) for (let v = block.top; v <= block.bottom - 3; v++) {
-        let hasUse = false;
-        for (let x = u; x < u + 3; x++) for (let y = v; y < v + 3; y++)
-          if (solid.has(`${x},${y}`)) hasUse = true;
-        assert(hasUse, `${players}P seed ${seed}: a broad empty square must not be relabeled as an alley`);
-      }
+    for (const z of plan.subBlocks.filter(z => z.use === 'park')) {
+      let open = 0;
+      for (let u = z.left; u < z.right; u++) for (let v = z.top; v < z.bottom; v++) if (!solid.has(`${u},${v}`)) open++;
+      assert(open >= Math.min(z.right - z.left, z.bottom - z.top), 'A park must retain open ground and traversable circulation');
+    }
     validateCity(plan);
   }
 });
@@ -156,7 +267,7 @@ test('street hierarchy, civic gardens and winter groves keep routes and forecour
     validateCity(plan);
     assert(plan.streets.some(s => s.tier === 'local' && s.end - s.start < plan.size - 12));
     assert.equal(plan.blocks.filter(b => b.district === 'industrial').length, 4, 'Two objective campuses and two planned fringe annexes, not radius-based expansion');
-    assert.equal(plan.blocks.filter(b => b.form === 'civic-square').length, players <= 8 ? 1 : 2);
+    assert.equal(plan.blocks.filter(b => b.form === 'civic-square').length, 2, 'A civic square on each bank, including small cities');
     assert(plan.blocks.some(b => b.form === 'open-land'));
     assert(plan.trees.length > 10);
     for (const crossing of plan.crossings)
@@ -181,6 +292,28 @@ test('ended local streets produce joined courts, not invisible road grids', () =
   }
   assert(joined > 0, 'Exercise nonuniform joined blocks');
 });
+test('approved winter farm derivatives are actually selected for rural buildings and yard details', () => {
+  const expected = new Set(['village-farmhouse-winter','village-livestock-stable','village-reclaimed-greenhouse','wooden-firewood-shelter','wooden-roofed-well']);
+  for (let seed=0; seed<32; seed++) {
+    const p = generateCity(seed,8,catalog);
+    validateCity(p);
+    for (const o of p.objects) if (expected.has(o.asset)) {
+      assert.equal(o.district,'village');
+      if (o.asset === 'village-farmhouse-winter' || o.asset === 'village-livestock-stable') {
+        assert(o.entrance);
+        assert.equal(catalog.find(a => a.id === o.asset)?.frontage,'u');
+      } else {
+        assert(!o.entrance, 'Greenhouse, well and firewood shelter are yard scenery, not new garrisons');
+        assert(p.ruralCompounds?.some(c => c.members.includes(p.objects.indexOf(o))) || p.objects.some(h => h.entrance && h.district === 'village' &&
+          Math.max(h.u-o.u,0,o.u-(h.u+h.width-1))+Math.max(h.v-o.v,0,o.v-(h.v+h.height-1)) === 1),
+          'Farm details need an actual rural host, not an apartment or factory merely near the map edge');
+      }
+      expected.delete(o.asset);
+    }
+  }
+  assert.equal(expected.size,0, `Supplied artwork never placed: ${[...expected]}`);
+});
+
 test('village entrance facades face a nearby actual lane', () => {
   const families = new Set(catalog.filter(a => districtForAsset(a.id) === 'village' && !['wooden-utility-hall', 'soviet-village-shop'].includes(a.id)).map(a => a.id));
   let checked = 0;
@@ -189,7 +322,12 @@ test('village entrance facades face a nearby actual lane', () => {
     for (const o of plan.objects.filter(o => o.entrance && o.district === 'village' && families.has(o.asset))) {
       checked++;
       const [u, v] = o.entrance!;
-      assert(roadAt(plan, u, v) || roadAt(plan, u + (o.mirrored ? 1 : 0), v + (o.mirrored ? 0 : 1)), 'Avoid recurring paths around the backs of village houses');
+      const facesU = catalog.find(a => a.id === o.asset)?.frontage === 'u' ? !o.mirrored : o.mirrored;
+      const compound = plan.ruralCompounds?.find(c => c.members.includes(plan.objects.indexOf(o)));
+      assert(compound, 'Rural dwellings belong to explicit compounds');
+      assert(facesU ? u <= compound.court[0] : v <= compound.court[1], 'Facade opens toward the shared court');
+      assert(Math.abs(u-compound.court[0])+Math.abs(v-compound.court[1])<=4, 'Doors stay close to their own court');
+      assert(plan.walkways.some(([x,y]) => x===u && y===v), 'Door opens onto connected courtyard access');
     }
   }
   assert(checked > 100);
@@ -217,7 +355,7 @@ test('police and fire stations are guaranteed, correctly faced and have protecte
     for (const site of sites) {
       const depot = plan.objects[site.objectIndex];
       const asset = catalog.find(a => a.id === depot.asset)!;
-      facings.add(`${depot.asset}:${depot.mirrored}`);
+      facings.add(`${depot.asset}:${depot.mirrored !== plan.reflected}`);
       const facesU = asset.frontage === 'u' ? !depot.mirrored : depot.mirrored;
       assert.deepEqual(depot.entrance, facesU ? [depot.u + 2, depot.v + 1] : [depot.u + 1, depot.v + 2]);
       assert.equal(new Set(site.driveway.map(([u]) => u)).size, 2);
@@ -270,12 +408,12 @@ test('district-first parcels reserve waterfront courts and determine the reinfor
     }
     for (const block of plan.blocks.filter(b => b.form === 'quay-court')) {
       courts++;
-      const l = block.left + 2, r = block.right - 2;
-      const t = block.top > plan.river ? block.top : block.top + 2;
-      const b = block.bottom < plan.river ? block.bottom : block.bottom - 2;
+      const park = plan.subBlocks.find(z => z.blockIndex === plan.blocks.indexOf(block) && z.use === 'park')!;
+      assert(park, 'Quay courts retain a planned waterfront park');
+      assert(block.top > plan.river ? park.top === block.top : park.bottom === block.bottom);
       for (const o of plan.objects.filter(o => o.entrance || catalog.find(a => a.id === o.asset)?.category === 'parked-vehicle'))
-        assert(!cells(o).some(([u, v]) => u >= l && u < r && v >= t && v < b), 'Quay courts must remain open to their waterfront');
-      assert(plan.civicAprons.some(a => a.join(',') === [l, t, r, b].join(',')));
+        assert(!cells(o).some(([u, v]) => u >= park.left && u < park.right && v >= park.top && v < park.bottom), 'Waterfront park must stay free of buildings and parked vehicles');
+      assert(plan.gardens.some(a => a.join(',') === [park.left, park.top, park.right, park.bottom].join(',')));
     }
   }
   assert(courts > 10);
@@ -344,6 +482,8 @@ test('native alley fixtures use real disjoint access corridors and cannot pass b
     const plan = generateCity(seed, players, catalog);
     const probes = urbanAccessProbes(plan, 4, catalog.filter(a => a.foundation).map(a => a.id));
     assert.equal(probes.length, 4);
+    assert(probes.some(p => p.asset.startsWith('urban-court-')), 'Native probes must enter a planned park, not only test houses');
+    assert(probes.some(p => !p.asset.startsWith('urban-court-')), 'Retain house-door movement coverage');
     const occupied = new Set(plan.objects.flatMap(cells).map(p => p.join(',')));
     const used = new Set<string>();
     for (const probe of probes) {
@@ -351,6 +491,16 @@ test('native alley fixtures use real disjoint access corridors and cannot pass b
       assert(!roadAt(plan, ...probe.entrance));
       assert(probe.corridor.some(p => p.join(',') === probe.entrance.join(',')));
       assert(probe.corridor.some(p => p.join(',') === probe.road.join(',')));
+      if (probe.waypoints) {
+        assert.deepEqual(probe.waypoints[0], probe.road);
+        assert.deepEqual(probe.waypoints[probe.waypoints.length - 1], probe.entrance);
+        for (let i = 1; i < probe.waypoints.length; i++) {
+          const a: [number, number] = probe.waypoints[i - 1];
+          const b: [number, number] = probe.waypoints[i];
+          assert.equal(Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]), 1);
+          assert(probe.corridor.some(p => p.join(',') === b.join(',')));
+        }
+      }
       for (const p of probe.corridor) {
         const k = p.join(',');
         assert(!occupied.has(k));
@@ -381,15 +531,17 @@ test('reviewed village and apartment anchors are ground centers, without inflati
 
 test('whole-catalog foundation screen corrects front-corner anchors and wide civic wings', () => {
   const expected = [
-    ['city-shop-block', 59, 92, 1, 1], ['village-timber-house', 58, 96, 1, 1],
-    ['village-barn', 54, 82, 1, 1], ['soviet-civic-service-station', 121, 137, 2, 2],
-    ['soviet-civic-school', 122, 156, 3, 2], ['soviet-civic-administration', 118, 178, 3, 2],
-    ['village-brick-row-houses', 124, 132, 2, 2], ['soviet-factory-vaulted', 119, 157, 3, 2],
+    ['city-shop-block', 135, 202, 1, 1], ['village-timber-house', 107, 141, 1, 1],
+    ['village-barn', 198, 199, 1, 1], ['soviet-civic-service-station', 127, 176, 2, 2],
+    ['soviet-civic-school', 128, 176, 3, 2], ['soviet-civic-administration', 129, 178, 3, 2],
+    ['village-brick-row-houses', 127, 162, 2, 2], ['soviet-factory-vaulted', 128, 175, 3, 2],
   ] as const;
   for (const [id, x, y, width, height] of expected) {
     const asset = catalog.find(a => a.id === id)!;
     assert(asset.foundation);
-    assert.deepEqual(asset.ground_in_cutout, [x, y]);
+    const crop = (asset as CityAsset & { crop: number[] }).crop;
+    assert.deepEqual(asset.ground_in_cutout!.map((value, i) => value + crop[i]), [x, y],
+      'Source-space anchor must survive transparent-bound tightening');
     assert.deepEqual(buildingFootprint(asset, false), [width, height]);
     assert.deepEqual(buildingFootprint(asset, true), [height, width]);
   }
@@ -452,13 +604,30 @@ test('oil art variants replace rather than multiply equal-bank income objectives
     const plan = generateCity(seed, 8, catalog);
     for (const north of [true, false]) {
       const bank = plan.objects.filter(o => (o.v < plan.river) === north);
-      assert.equal(bank.filter(o => o.asset === 'soviet-oil-pumpjack' || o.asset === 'soviet-oil-pumpjack-yard').length, 1);
-      assert.equal(bank.filter(o => o.asset === 'soviet-compact-refinery' || o.asset === 'soviet-refinery-powerhouse').length, 1);
+      assert.equal(bank.filter(o => o.asset === 'soviet-oil-pumpjack' || o.asset === 'soviet-oil-pumpjack-yard').length, 2);
+      assert.equal(bank.filter(o => o.asset === 'soviet-compact-refinery' || o.asset === 'soviet-refinery-powerhouse' || o.asset === 'urban-refinery-plant').length, 2);
     }
   }
 });
+test('income quotas scale per player and all supplied commerce variants are used', () => {
+  const ids=['urban-konsum','urban-supermarket','urban-weekly-market','urban-market-hall'];
+  const seen=new Set<string>();
+  for(let players=2;players<=16;players++) for(const seed of [0,1,7,42]) {
+    const p=generateCity(seed,players,catalog);
+    assert.equal(p.objects.filter(o=>o.asset==='soviet-district-bank').length,players);
+    const markets=p.objects.filter(o=>ids.includes(o.asset));
+    assert.equal(markets.length,players);
+    for(const o of markets) {
+      seen.add(o.asset);assert(o.entrance && o.district==='residential');
+      assert(p.subBlocks.some(z=>z.use==='housing' && o.u>=z.left && o.v>=z.top && o.u+o.width<=z.right && o.v+o.height<=z.bottom));
+    }
+    const industry=p.objects.filter(o=>['soviet-oil-pumpjack','soviet-oil-pumpjack-yard','soviet-compact-refinery','soviet-refinery-powerhouse','urban-refinery-plant'].includes(o.asset));
+    assert(industry.length>=players && industry.length<=2*players);
+  }
+  assert.deepEqual([...seen].sort(),ids.sort());
+});
 test('district classification and seed validation are explicit', () => {
-  assert.equal(districtForAsset('soviet-village-shop'), 'village');
+  assert.equal(districtForAsset('soviet-village-shop'), 'residential');
   assert.equal(districtForAsset('soviet-small-factory'), 'industrial');
   assert.throws(() => generateCity(NaN, 8, catalog));
   assert.throws(() => generateCity(-1, 12, catalog));
