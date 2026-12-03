@@ -14,7 +14,15 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
-**Neueste Umsetzung:** `urban-snow-contours.md`: Wiederholte Bürgersteigkerben und
+**Neueste Umsetzung:** `urban-sidewalk-material.md`: Nutzer zeigte weiterhin
+starke Materialwiederholungen. Der kleine alte Quellausschnitt enthielt einen dunklen
+beschädigten Randstreifen. Jetzt längere, straßenorientierte Quellstücke nur aus der
+Gehfläche, mit deterministischen Varianten. Keine zusätzliche Änderung an Konturen:
+alle 14 Pläne/Binärkarten und 1.864 Boden-Alpha-Masken unverändert. Native Nahansichten
+beider Ausrichtungen geprüft; 108 TS / 33 Python und native Parität bestanden.
+Installiert, Menü/Start `urban-55ifug`. Frische Karten nötig; kein Release/Deployment.
+
+**Vorherige Umsetzung:** `urban-snow-contours.md`: Wiederholte Bürgersteigkerben und
 hart abgeschnittene Schnee-/Pflastergrenzen gemeinsam korrigiert. Kontur bezieht sich
 auf den Straßenstreifen statt Kachelkanten; benachbartes Pflaster/Kai/Kreuzungen
 werden als zusammenhängend erkannt. Kein herauswachsendes Pflaster. Schnee auch

@@ -142,6 +142,21 @@ export function diamondSample(gx: number, gy: number, width: number, height: num
   const v = Math.floor((-gx * height + gy * width) / (width * height));
   return [gx - (u - v) * width / 2 + width / 2, gy - (u + v) * height / 2];
 }
+// Long sidewalk panels from the TOP walking surface of the supplied wall/road
+// donor. Source coordinates u=8..152, v=2..22 exclude its damaged lip/drain band.
+// Orient the long axis along the road, not across it. Each 128x16 source-space
+// panel is a contiguous native-density cut; only panel boundaries change phase.
+// Seeded offsets and 180-degree reversal prevent a cell-period damage stamp.
+export function sidewalkSample(seed:number,gx:number,gy:number,alongU:boolean):[number,number] {
+  const a=(gx+2*gy)/2, b=(-gx+2*gy)/2;
+  const along=alongU?a:b, across=alongU?b:a;
+  const panel=Math.floor(along/128), band=Math.floor(across/16);
+  const variant=Math.floor(snowHash(seed^0x4ab1,panel,band)*16777216)%10;
+  let su=along-panel*128, sv=across-band*16;
+  if(snowHash(seed^0x153b,panel,band)>.5) { su=128-su; sv=16-sv; }
+  su+=8+4*(variant%5); sv+=2+4*Math.floor(variant/5);
+  return [100+su-sv,38+(su+sv)/2];
+}
 // Ground chunks span several rows beyond their actor center. A fixed -4096
 // sorting offset can place their water pixels ABOVE the lower quay wall faces.
 // Put every ground actor below the entire supported map's actor depth range.

@@ -258,6 +258,18 @@ namespace OpenRA.Mods.CA.MapGeneration
 			var threshold = .08 + .84 * (SnowNoise(seed ^ 0x2a71u, u * 3.1, v * 3.1) * .65 + SnowNoise(seed ^ 0x19b3u, u * 13, v * 13) * .35);
 			return cover >= threshold;
 		}
+		// Contiguous 128x16 native cuts, confined to the donor's walking surface.
+		static (int, int) SidewalkSample(uint seed, int gx, int gy, bool alongU)
+		{
+			var a = (gx + 2 * gy) / 2.0; var b = (-gx + 2 * gy) / 2.0;
+			var along = alongU ? a : b; var across = alongU ? b : a;
+			var panel = (int)Math.Floor(along / 128); var band = (int)Math.Floor(across / 16);
+			var variant = (int)Math.Floor(SnowHash(seed ^ 0x4ab1u, panel, band) * 16777216) % 10;
+			var su = along - panel * 128; var sv = across - band * 16;
+			if (SnowHash(seed ^ 0x153bu, panel, band) > .5) { su = 128 - su; sv = 16 - sv; }
+			su += 8 + 4 * (variant % 5); sv += 2 + 4 * (variant / 5);
+			return ((int)(100 + su - sv), (int)(38 + (su + sv) / 2));
+		}
 		static double CityShoulderSnow(uint seed, double u, double v, double edge)
 		{
 			var width = .045 + SnowNoise(seed ^ 0x6a21u, u * .65, v * .65) * .035 +
@@ -532,11 +544,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 										sx = sample.Width - 1 - sx; sy = sample.Height - 1 - sy;
 									}
 									if (material == "paving" || material == "court")
-									{
-										var sampleU = p.Reflected ? pv : pu; var sampleV = p.Reflected ? pu : pv;
-										sx = gx - (int)Math.Floor(sampleU) * 64 + (int)Math.Floor(sampleV * 2) * 32 + 117;
-										sy = gy - (int)Math.Floor(sampleU) * 32 - (int)Math.Floor(sampleV * 2) * 16 + 49;
-									}
+										(sx, sy) = SidewalkSample(p.Seed, gx, gy, (rowDistance <= columnDistance) != p.Reflected);
 									if (material == pathName) { sx = pathX; sy = y; }
 									if ((material == "farm-earth" || material == "farm-earth-alt") && sample.Pixels[(sy * sample.Width + sx) * 4 + 3] != 255)
 									{

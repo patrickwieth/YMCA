@@ -1,9 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask } from './UrbanGroundGeometry.js';
+import sharp from 'sharp';
+import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, sidewalkSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask } from './UrbanGroundGeometry.js';
 import { generateCity, urbanAt, waterAt, cityPoint, type CityAsset } from './CityGenerator.js';
 import { readFileSync } from 'node:fs';
 const catalog: CityAsset[] = JSON.parse(readFileSync(new URL('../../art-source/urban-warfare/cutout-catalog.json', import.meta.url), 'utf8'));
+
+test('sidewalk cuts stay inside the walking surface, never the repeated damaged lip', () => {
+  for(const seed of [0,1,42,3189639203]) for(const alongU of [false,true])
+    for(let gx=-512;gx<512;gx+=7) for(let gy=-256;gy<256;gy+=11) {
+      const [x,y]=sidewalkSample(seed,gx,gy,alongU);
+      assert(Number.isInteger(x) && Number.isInteger(y), 'Native pixels only');
+      const u=(x-100+2*(y-38))/2, v=(-(x-100)+2*(y-38))/2;
+      assert(u>=8 && u<=152 && v>=2 && v<=22, 'Exclude curb, drain, vertical wall and background');
+    }
+});
+
+test('sidewalk panels retain contiguous native source cuts in both road directions', () => {
+  for(const alongU of [false,true]) for(let i=0;i<60;i++) {
+    const [x,y]=sidewalkSample(42,alongU?i*2:-i*2,i,alongU);
+    const [nx,ny]=sidewalkSample(42,alongU?i*2+2:-i*2-2,i+1,alongU);
+    assert.equal(Math.abs(nx-x),2);
+    assert.equal(Math.abs(ny-y),1, 'No stretched pixels or per-pixel random texture selection');
+  }
+});
+
+test('rendered sidewalk material no longer repeats the same scar every cell', async () => {
+  const source=await sharp(readFileSync(new URL('../../mods/ca/bits/misc/buildings/__Isometric_pixel_ar...-896650355-0.png',import.meta.url))).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  for(const alongU of [false,true]) {
+    const signatures:string[]=[];
+    for(let cell=0;cell<32;cell++) {
+      const pixels:number[]=[];
+      for(const cross of [4,8,12]) for(let t=0;t<64;t+=2) {
+        const a=alongU?cell*64+t:cross, b=alongU?cross:cell*64+t;
+        const [x,y]=sidewalkSample(42,a-b,(a+b)/2,alongU);
+        const offset=(y*source.info.width+x)*4;
+        pixels.push(...source.data.subarray(offset,offset+4));
+      }
+      signatures.push(pixels.join(','));
+    }
+    assert(new Set(signatures).size>12, 'Compare actual source RGBA, not just changing coordinates');
+    assert(signatures.slice(1).filter((s,i)=>s===signatures[i]).length<3, 'No adjacent cell-period stamping');
+  }
+});
 
 test('hardscape snow rims are continuous, narrow and do not repeat per cell', () => {
   const profiles = new Set<string>();

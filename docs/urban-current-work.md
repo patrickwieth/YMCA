@@ -1,6 +1,14 @@
 # Urban implementation / acceptance checkpoint
 
-**Latest — sidewalk notches and snow contours:** [urban-snow-contours.md](urban-snow-contours.md).
+**Latest — repeating sidewalk material:** [urban-sidewalk-material.md](urban-sidewalk-material.md).
+The earlier contour correction did not remove the repeated damaged donor lip.
+Long, road-oriented native walking-surface cuts now exclude that band and vary per
+panel. No geometry or snow-mask change: all 14 plans/binary maps and 1,864 floor
+alpha masks match the previous commit. 108 TS / 33 Python and native parity pass;
+native close-up before/after inspected. Installed menu/start `urban-55ifug`.
+Fresh maps required; no release/deployment.
+
+**Previous — sidewalk notches and snow contours:** [urban-snow-contours.md](urban-snow-contours.md).
 Snow follows continuous world-space hardscape boundaries, not repeated cell edges.
 No outward paving lobes; small plaza/yard rims expose real snow. Connected paving
 and road/quay joins stay intact. Carriageways, formal apron interiors, bridge

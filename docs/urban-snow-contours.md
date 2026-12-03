@@ -25,10 +25,10 @@ Matching changes in `GeneratedCityMap.ts`, `UrbanGroundGeometry.ts` and
   stay protected. Industrial accumulated snow also uses the actual terrain.
 - Quays receive snow only on the exposed landward rim. Water-facing edges, the
   central walking strip, logical-water concealment and street joins stay intact.
-- Sidewalk sampling translates the existing source parallelogram from (97,39) to
-  (117,49), using the interior walking surface at native density. Original art is
-  unchanged. Structural foundations, steps, machinery and their straight physical
-  edges are not clipped or painted over.
+- This pass translated the source parallelogram from (97,39) to (117,49).
+  Subsequent user review showed that it still repeated the damaged donor lip;
+  that material change is superseded by `urban-sidewalk-material.md`.
+  Original art, structural foundations, steps and machinery remain unchanged.
 
 ## Visual iteration and regression coverage
 

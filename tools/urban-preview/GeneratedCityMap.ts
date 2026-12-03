@@ -7,7 +7,7 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import sharp, { type Region } from 'sharp';
 import { cityMapPreview } from './CityMapPreview.js';
 import { generateCity, key, validateCity, waterAt, roadAt, riverCenterAt, urbanRiverReach, urbanAt, cityPoint, type CityAsset, type CityObject, residentialIncomeAssets } from './CityGenerator.js';
-import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask, ruralRoadHalfWidth } from './UrbanGroundGeometry.js';
+import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, sidewalkSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask, ruralRoadHalfWidth } from './UrbanGroundGeometry.js';
 import { civilianGarrisonRules, civilianGarrisonInheritance, civilianBotRules, bankNeighborhoodRules } from './UrbanGarrisons.js';
 import { urbanAccessProbes } from './UrbanAccessProbes.js';
 
@@ -323,11 +323,8 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
         ruralRoadFlip(seed,alongRoad,rowDistance<=columnDistance ? nearRow!.fixed : nearColumn!.fixed)) {
         sx=material.info.width-1-sx; sy=material.info.height-1-sy;
       }
-      if (material === paving) {
-        const [sampleU, sampleV] = cityPoint(plan, pu, pv);
-        sx = gx - Math.floor(sampleU) * 64 + Math.floor(sampleV * 2) * 32 + 117;
-        sy = gy - Math.floor(sampleU) * 32 - Math.floor(sampleV * 2) * 16 + 49;
-      }
+      if (material === paving)
+        [sx,sy]=sidewalkSample(seed,gx,gy,(rowDistance<=columnDistance)!==plan.reflected);
       if (material === pathCut) { sx = pathX; sy = y; }
       // The supplied dirt diamond has a sparse 1–3px transparent outline.
       // Fill only those samples from its reviewed opaque interior, never a matte.
