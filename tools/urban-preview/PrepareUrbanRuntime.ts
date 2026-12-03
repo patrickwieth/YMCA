@@ -33,7 +33,7 @@ async function sample(name: string, path: string, crop?: { left: number; top: nu
   samples[name] = { width: raw.info.width, height: raw.info.height };
 }
 await sample('snow', 'art-source/urban-warfare/road-core/snow-from-sand.png', { left: 48, top: 24, width: 32, height: 16 });
-await sample('water', 'mods/ca/bits/terrain/rubberduck/water_v01.png', { left: 320, top: 160, width: 128, height: 64 });
+await sample('water', 'mods/ca/bits/terrain/rubberduck/water_v01.png');
 await sample('asphalt', 'mods/ca/bits/misc/buildings/Isometric_pixel_art_...-836660322-0.png', { left: 113, top: 113, width: 8, height: 8 });
 await sample('asphalt-repair', 'mods/ca/bits/misc/buildings/Isometric_pixel_art_...-836660322-0.png', { left: 139, top: 100, width: 1, height: 1 });
 await sample('dirt', 'mods/ca/bits/terrain/rubberduck/dirt_a_base.png', { left: 48, top: 24, width: 32, height: 16 });

@@ -1,6 +1,13 @@
 # Urban implementation / acceptance checkpoint
 
-**Latest — cargo boat cut:** [urban-boat-cut.md](urban-boat-cut.md).
+**Latest — water sampling:** [urban-water-sampling.md](urban-water-sampling.md).
+The repeated 128x64 water crop is replaced by the full native 768x384 source
+rhombus. Native close views in both orientations and .25x river view inspected;
+113 TS / 34 Python and native parity pass. All 14 plans, binaries and ground
+alpha masks unchanged. Installed menu/start `urban-FbZn75`; fresh maps required.
+No shared-renderer change, release or deployment. University scale remains open.
+
+**Previous — cargo boat cut:** [urban-boat-cut.md](urban-boat-cut.md).
 Pixel-traced hull and recovered original lower waterline; quay fragments and
 scenery through the cabin removed. No scaling, recoloring or gameplay changes.
 Native views in both orientations inspected. 111 TS / 34 Python and native checks

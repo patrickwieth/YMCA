@@ -14,7 +14,15 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
-**Neueste Umsetzung:** `urban-boat-cut.md`: Frachtschiff pixelgenau freigestellt;
+**Neueste Umsetzung:** `urban-water-sampling.md`: Urban-Wasser verwendet die ganze
+768x384-Quellraute statt des wiederholten 128x64-Ausschnitts, ohne Skalierung oder
+Farbänderung. Native Nahansichten beider Ausrichtungen und .25x-Flussansicht geprüft.
+113 TS / 34 Python und native Parität bestanden. Alle 14 Pläne, Binärkarten und
+Boden-Alpha-Masken unverändert. Menü/Start `urban-FbZn75`, lokal installiert;
+frische Karten nötig. Keine Änderung am gemeinsamen Rubberduck-Renderer, kein
+Release/Deployment. Universität/Bank-Größenwirkung weiterhin offen.
+
+**Vorherige Umsetzung:** `urban-boat-cut.md`: Frachtschiff pixelgenau freigestellt;
 ursprüngliche untere Wasserlinie wiederhergestellt, Kai-/Schaumreste oberhalb des
 Boots und durch die Kabine entfernt. Keine Skalierung/Neuzeichnung. Native Ansichten
 beider Ausrichtungen geprüft; 111 TS / 34 Python und native Parität bestanden.

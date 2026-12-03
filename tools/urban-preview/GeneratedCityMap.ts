@@ -44,7 +44,7 @@ async function pixels(path: string, crop?: Region) {
 const art = 'art-source/urban-warfare';
 const buildingNames:Record<string,string> = JSON.parse((await input(`${art}/building-names.json`)).toString());
 const snow = await pixels(`${art}/road-core/snow-from-sand.png`, { left: 48, top: 24, width: 32, height: 16 });
-const water = await pixels('mods/ca/bits/terrain/rubberduck/water_v01.png', { left: 320, top: 160, width: 128, height: 64 });
+const water = await pixels('mods/ca/bits/terrain/rubberduck/water_v01.png');
 const asphalt = await pixels('mods/ca/bits/misc/buildings/Isometric_pixel_art_...-836660322-0.png', { left: 113, top: 113, width: 8, height: 8 });
 // Reviewed darker worn-road tone from the same donor, not invented RGB noise.
 const asphaltRepair = await pixels('mods/ca/bits/misc/buildings/Isometric_pixel_art_...-836660322-0.png', { left: 139, top: 100, width: 1, height: 1 });
@@ -330,6 +330,11 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
       let sy = ((gy % material.info.height) + material.info.height) % material.info.height;
       if (material === farmEarth || material === farmEarthAlt || material === dirtFall || material === dirtRise || material === civicPaving || material === quayPaving || material === yard)
         [sx, sy] = diamondSample(gx, gy, material.info.width, material.info.height);
+      // Select whole 6x6 source rhombi at pixel centers, excluding the AA fringe.
+      if (material === water) {
+        [sx, sy] = diamondSample(gx + .5, gy + .5, water.info.width, water.info.height);
+        sx -= .5; sy -= .5;
+      }
       if(roughRoad && (material===dirtFall || material===dirtRise) &&
         ruralRoadFlip(seed,alongRoad,rowDistance<=columnDistance ? nearRow!.fixed : nearColumn!.fixed)) {
         sx=material.info.width-1-sx; sy=material.info.height-1-sy;
@@ -345,9 +350,12 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
         sy=((gy%material.info.height)+material.info.height)%material.info.height;
       }
       const from = (sy * material.info.width + sx) * 4;
-      assert(material.data[from + 3] === 255, 'Ground donor must be opaque');
+      assert(material.data[from + 3] === 255 || material === water && material.data[from + 3] > 0, 'Ground donor must cover its sampled pixel');
       const to = (((mv - mv0) * 32 + y) * cw + (mu - mu0) * 128 + (mv % 2) * 64 + x) * 4;
       buffer.set(material.data.subarray(from, from + 4), to);
+      // The geometric water interior has a partially transparent source rim.
+      // Keep its RGB, but close its alpha against the snow-backed logical water.
+      if (material === water) buffer[to + 3] = 255;
       // Preserve approved inner-city/coast rendering. At river cells, opaque snow
       // is also needed to conceal the deliberately wider logical water footprint.
       if(!cutSnow && snowCover>0) {

@@ -567,6 +567,14 @@ namespace OpenRA.Mods.CA.MapGeneration
 										sx = gx - (tileU - tileV) * sample.Width / 2 + sample.Width / 2;
 										sy = gy - (tileU + tileV) * sample.Height / 2;
 									}
+									// Whole native 6x6 water patches; pixel centers exclude the AA fringe.
+									if (material == "water")
+									{
+										var tileU = (int)Math.Floor(((gx + .5) * sample.Height + (gy + .5) * sample.Width) / (sample.Width * sample.Height));
+										var tileV = (int)Math.Floor((-(gx + .5) * sample.Height + (gy + .5) * sample.Width) / (sample.Width * sample.Height));
+										sx = gx - (tileU - tileV) * sample.Width / 2 + sample.Width / 2;
+										sy = gy - (tileU + tileV) * sample.Height / 2;
+									}
 									if (roughRoad && (material == "dirt-fall" || material == "dirt-rise") &&
 										RuralRoadFlip(p.Seed, alongRoad, rowDistance <= columnDistance ? row.Fixed : col.Fixed))
 									{
@@ -583,6 +591,8 @@ namespace OpenRA.Mods.CA.MapGeneration
 									}
 									var src = (sy * sample.Width + sx) * 4; var dst = (((my - y0) * 32 + y) * cw + (mx - x0) * 128 + (my % 2) * 64 + x) * 4;
 									Buffer.BlockCopy(sample.Pixels, src, buffer, dst, 4); any = true;
+									// Close the source's partial-alpha rim without altering water RGB.
+									if (material == "water") buffer[dst + 3] = 255;
 									if (!cutSnow && snowCover > 0)
 									{
 										var snow = kit.Samples["snow"];

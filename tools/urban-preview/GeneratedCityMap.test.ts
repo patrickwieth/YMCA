@@ -206,7 +206,7 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
     }
   });
 }
-test('logical water uses a snow backing at low zoom while visible water and shared markers stay unchanged', async () => {
+test('logical water keeps its snow backing and shared markers while visible water uses the full native donor', async () => {
   const original = await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/water_marker_v01.png', root))).ensureAlpha().raw().toBuffer();
   const prepared = await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/urban_water_base.png', root))).ensureAlpha().raw().toBuffer();
   const snow=await sharp(await readFile(new URL('art-source/urban-warfare/road-core/snow-from-sand.png',root))).extract({left:0,top:0,width:128,height:64}).ensureAlpha().raw().toBuffer();
@@ -216,7 +216,7 @@ test('logical water uses a snow backing at low zoom while visible water and shar
     if(Math.abs((x+.5-64)/64)+Math.abs((y+.5-32)/32)>=1 && original[(y*128+x)*4+3]) overhang++;
   assert.equal(overhang,314,'Shared marker must not be trimmed or replaced');
   const kit=unzipSync(await readFile(new URL('OpenRA.Mods.CA/MapGeneration/UrbanRuntime/kit.zip',root)));
-  const visible=await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/water_v01.png',root))).extract({left:320,top:160,width:128,height:64}).ensureAlpha().raw().toBuffer();
+  const visible=await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/water_v01.png',root))).ensureAlpha().raw().toBuffer();
   assert.deepEqual(Buffer.from(kit['samples/water.rgba']),visible,'The visible river must retain its original water pixels');
   const terrain = await readFile(new URL('mods/ca/tilesets/rubberduck-temperate.yaml', root), 'utf8');
   assert.match(terrain, /Template@4501:[\s\S]*?Images: bits\/terrain\/rubberduck\/urban_water_base\.png[\s\S]*?0: Water/);
