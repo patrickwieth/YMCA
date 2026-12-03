@@ -54,12 +54,18 @@ namespace OpenRA.Mods.CA.Traits
 					Check(bank.MouseBounds(renderer).BoundingRect.Width >= 100, "click bounds cover the native building sprite, not pixel values misread as world units");
 					Pass("native sprite-sized mouse selection bounds");
 					player = world.LocalPlayer;
+					var emptyDetails = bank.Trait<UrbanBuildingDetails>().Describe(player);
+					Check(emptyDetails.Contains("Type: ") && emptyDetails.Contains("Owner: Neutral") &&
+						emptyDetails.Contains("Garrison: 0 / 6") && emptyDetails.Contains("Status: Empty") &&
+						emptyDetails.Contains(" (paused)") && emptyDetails.Contains("Does not fire outside"), "English empty building details");
 					enemy = world.Players.Single(p => p.InternalName == "Creeps");
 					first = Spawn(world, "rifle", player); OrderEnter(first); phase = 1; break;
 				case 1:
 					if (building.Count(player) != 1) break;
 					Check(bank.Owner == player && !first.IsInWorld, "real entry/owner");
-					Check(bank.Trait<UrbanBuildingDetails>().Describe(player).Contains("1 / 6"), "live UI count");
+					var occupiedDetails = bank.Trait<UrbanBuildingDetails>().Describe(player);
+					Check(occupiedDetails.Contains("Garrison: 1 / 6") && occupiedDetails.Contains("Status: Occupied") &&
+						occupiedDetails.Contains("Income: $") && occupiedDetails.Contains("Nearby: "), "English occupied building details and live count");
 					Check(bank.TraitOrDefault<AttackBase>() == null, "no outward attack trait");
 					Pass("movement order enters, owner changes, live UI count, no outward attack");
 					var neighbor = world.ActorsWithTrait<UrbanBuildingDetails>().First(a => a.Trait.NeighborhoodContributor &&
@@ -81,6 +87,9 @@ namespace OpenRA.Mods.CA.Traits
 					attacker = Spawn(world, "flame", enemy); OrderEnter(attacker); phase = 3; break;
 				case 3:
 					if (!building.Contested) break;
+					var contestedDetails = bank.Trait<UrbanBuildingDetails>().Describe(player);
+					Check(contestedDetails.Contains("Attackers: ") && contestedDetails.Contains("Contested: ") &&
+						contestedDetails.Contains(" (paused)"), "English contested building details");
 					Check(bank.Owner == player && !attacker.IsInWorld, "defender retains owner");
 					deadline = tick + building.RemainingTicks; since = tick;
 					Check(building.RemainingTicks * world.Timestep >= 4000 - world.Timestep, "four-second deadline");
@@ -166,7 +175,7 @@ namespace OpenRA.Mods.CA.Traits
 					Check(world.Selection.Hash == selectionHash && Ui.Root.Get("SELECTION_TOOLTIP").Get<LabelWidget>("DESC").Text.Contains("2 / 6"), "panel refreshes without reselecting");
 					Pass("live panel changes to 2 / 6 without reselecting");
 					var button = Ui.Root.Get<ButtonWidget>("URBAN_EVACUATE");
-					Check(button.IsVisible(), "real evacuation button visible");
+					Check(button.IsVisible() && button.GetText() == "Evacuate Own Troops", "English real evacuation button visible");
 					button.OnClick(); phase = 13; break;
 				case 13:
 					if (building.Occupants.Count != 0) break;
@@ -188,7 +197,9 @@ namespace OpenRA.Mods.CA.Traits
 					if (houseGarrison.GarrisonerCount != 1) break;
 					Check(bank.Owner == player && !houseOccupant.IsInWorld && houseOccupant.Owner == player, "house entry and temporary ownership");
 					Check(bank.TraitOrDefault<UrbanIncomeBuilding>() == null, "ordinary houses do not mint income");
-					Check(bank.Trait<UrbanBuildingDetails>().Describe(player).Contains("1 / 6"), "house live count");
+					var houseDetails = bank.Trait<UrbanBuildingDetails>().Describe(player);
+					Check(houseDetails.Contains("Garrison: 1 / 6") && houseDetails.Contains("Fires outside: standard infantry weapons") &&
+						houseDetails.Contains("No income; owner can evacuate the garrison"), "English house details and live count");
 					Pass("house movement entry, temporary ownership, count, no income");
 					world.Selection.Combine(world, new[] { bank }, false, false);
 					renderer.Viewport.AdjustZoom((float)Math.Log(.75f / renderer.Viewport.Zoom));
@@ -219,6 +230,7 @@ namespace OpenRA.Mods.CA.Traits
 				case 17:
 					if (tick - since < 10) break;
 					var houseButton = Ui.Root.Get<ButtonWidget>("URBAN_EVACUATE");
+					Check(houseButton.GetText() == "Evacuate Garrison", "English house evacuation button");
 					oldSelectionTooltip = Game.Settings.Game.SelectionTooltip;
 					Game.Settings.Game.SelectionTooltip = false;
 					Check(houseButton.IsVisible() && Ui.Root.Get("SELECTION_TOOLTIP").IsVisible(), "evacuation action remains available with optional tooltip disabled");

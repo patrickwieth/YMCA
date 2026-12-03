@@ -37,6 +37,7 @@ const coord = (u: number, v: number) => cell(u, v).join(',');
 const manifest = JSON.parse(await readFile(resolve(art, 'river-study/provenance.json'), 'utf8'));
 interface Cut { id: string; category: string; output: string; ground_in_cutout: [number, number]; size: [number, number] }
 const catalog: Cut[] = JSON.parse(await readFile(resolve(art, 'cutout-catalog.json'), 'utf8'));
+const buildingNames: Record<string, string> = JSON.parse(await readFile(resolve(art, 'building-names.json'), 'utf8'));
 const ground = await sharp(await readFile(resolve(art, 'river-study/ground-layer.png'))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 const snow = await sharp(await readFile(resolve(art, 'road-core/snow-from-sand.png'))).extract({ left: 48, top: 24, width: 32, height: 16 }).ensureAlpha().raw().toBuffer();
 const water = await sharp(await readFile(resolve(root, 'mods/ca/bits/terrain/rubberduck/water_v01.png'))).extract({ left: 320, top: 160, width: 128, height: 64 }).ensureAlpha().raw().toBuffer();
@@ -49,8 +50,8 @@ const footprintReport: object[] = [];
 const parkingReport: object[] = [];
 const incomeAssets: Record<string, { kind: string; income: number }> = {
   'soviet-district-bank': { kind: 'Bank', income: 25 },
-  'soviet-oil-pumpjack': { kind: 'Oelfoerderanlage', income: 20 },
-  'soviet-compact-refinery': { kind: 'Raffinerie', income: 30 },
+  'soviet-oil-pumpjack': { kind: 'Oil Pump', income: 20 },
+  'soviet-compact-refinery': { kind: 'Oil Refinery', income: 30 },
 };
 const tileCount = width * height;
 const bin = Buffer.alloc(17 + tileCount * 6);
@@ -147,13 +148,13 @@ for (const stamp of manifest.stamps as ({ asset: string; at: [number, number] } 
       centerV = locationV + (rows - 1) / 2;
     } else if (large) { locationU--; locationV--; }
     const footprint = Array.from({ length: rows }, () => 'x'.repeat(columns)).join(' ');
-    body = `\tBuilding:\n\t\tDimensions: ${columns},${rows}\n\t\tFootprint: ${footprint}\n${large && !planned ? '\t\tLocalCenterOffset: 0,724,0\n' : ''}\tHealth:\n\t\tHP: 100000\n\tTooltip:\n\t\tName: ${stamp.asset.replaceAll('-', ' ')} (development)\n\tSelectable:\n\tSelectionDecorations:\n`;
+    body = `\tBuilding:\n\t\tDimensions: ${columns},${rows}\n\t\tFootprint: ${footprint}\n${large && !planned ? '\t\tLocalCenterOffset: 0,724,0\n' : ''}\tHealth:\n\t\tHP: 100000\n\tTooltip:\n\t\tName: ${buildingNames[stamp.asset] ?? 'Civilian Building'}\n\tSelectable:\n\tSelectionDecorations:\n`;
     footprintReport.push({ asset: stamp.asset, location: cell(locationU, locationV), dimensions: [columns, rows], explicitIndustrialLayout: !!planned, provisional: true });
   }
   if (isBuilding) {
     const income = incomeAssets[stamp.asset];
     body += '\tTargetable:\n\t\tTargetTypes: Ground, Structure\n';
-    body += `\tUrbanBuildingDetails:\n\t\tKind: ${income?.kind ?? (u >= 14 ? 'Dorfgebaeude' : 'Stadtgebaeude')}\n`;
+    body += `\tUrbanBuildingDetails:\n\t\tKind: ${buildingNames[stamp.asset] ?? income?.kind ?? 'Civilian Building'}\n`;
     if (!income) body += '\t\tNeighborhoodContributor: true\n' + civilianGarrisonInheritance;
     if (income) {
       body += `\tUrbanIncomeBuilding:\n\t\tCapacity: 6\n\t\tIncome: ${income.income}\n${income.kind === 'Bank' ? bankNeighborhoodRules : ''}\t\tIncomeMilliseconds: 5000\n\t\tCombatMilliseconds: 4000\n`;

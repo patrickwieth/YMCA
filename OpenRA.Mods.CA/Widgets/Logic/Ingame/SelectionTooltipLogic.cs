@@ -61,7 +61,7 @@ namespace OpenRA.Mods.CA.Widgets.Logic
 				Id = "URBAN_EVACUATE",
 				Bounds = new WidgetBounds(9, 0, 210, 26),
 				GetText = () => world.Selection.Actors.FirstOrDefault()?.TraitOrDefault<OpenRA.Mods.AS.Traits.Garrisonable>() != null
-					? "Hausbesatzung raeumen" : "Eigene Besatzung raeumen",
+					? "Evacuate Garrison" : "Evacuate Own Troops",
 				IsVisible = () => world.LocalPlayer != null &&
 					((world.Selection.Actors.FirstOrDefault()?.TraitOrDefault<UrbanIncomeBuilding>()?.Count(world.LocalPlayer) ?? 0) > 0 ||
 						(world.Selection.Actors.FirstOrDefault() is Actor house && house.Owner == world.LocalPlayer &&

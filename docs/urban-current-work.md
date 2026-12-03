@@ -1,6 +1,13 @@
 # Urban implementation / acceptance checkpoint
 
-**Latest — water sampling:** [urban-water-sampling.md](urban-water-sampling.md).
+**Latest — complete English building UI:** [urban-english-building-ui.md](urban-english-building-ui.md).
+The earlier name-only translation missed detail text and evacuation buttons; both
+are now English, including empty/occupied/contested states and neighborhood income.
+Native occupation and real-button checks `ZiEE0B` pass; both panels visually checked.
+37 Python / 113 TS pass. Installed menu/start `urban-Vo8oF6`; restart for new UI code.
+All 14 generated plans, binaries and PNGs unchanged. No gameplay change or release.
+
+**Previous — water sampling:** [urban-water-sampling.md](urban-water-sampling.md).
 The repeated 128x64 water crop is replaced by the full native 768x384 source
 rhombus. Native close views in both orientations and .25x river view inspected;
 113 TS / 34 Python and native parity pass. All 14 plans, binaries and ground

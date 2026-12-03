@@ -14,7 +14,15 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
-**Neueste Umsetzung:** `urban-water-sampling.md`: Urban-Wasser verwendet die ganze
+**Neueste Umsetzung:** `urban-english-building-ui.md`: Die frühere Namensübersetzung
+hatte Detailtexte und Räumen-Schaltflächen ausgelassen. Jetzt alle Gebäudedetails
+und beide Schaltflächen Englisch, inklusive Leer/Besetzt/Umkämpft und Bankbonus.
+Native Besatzungs-/UI-Klickprüfung `ZiEE0B`, Sichtprüfung beider Panels, 37 Python /
+113 TS bestanden. Installiert, Menü/Start `urban-Vo8oF6`; Spielneustart für UI-Code.
+Alle 14 generierten Pläne, Binärkarten und PNGs unverändert. Kein Gameplay-Eingriff,
+Release oder Deployment. Universität/Bank-Größenwirkung bleibt offen.
+
+**Vorherige Umsetzung:** `urban-water-sampling.md`: Urban-Wasser verwendet die ganze
 768x384-Quellraute statt des wiederholten 128x64-Ausschnitts, ohne Skalierung oder
 Farbänderung. Native Nahansichten beider Ausrichtungen und .25x-Flussansicht geprüft.
 113 TS / 34 Python und native Parität bestanden. Alle 14 Pläne, Binärkarten und
