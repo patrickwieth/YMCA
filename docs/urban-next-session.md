@@ -14,7 +14,19 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
-**Neueste Umsetzung:** `urban-sidewalk-material.md`: Nutzer zeigte weiterhin
+**Neueste Umsetzung:** `urban-starts-names-and-transitions.md`: Alle vier Punkte
+umgesetzt: Stadt -> Tiberium -> Spielerstart; gleich große Ressourcenfelder ohne
+Straßen-/Gebäudeüberlagerung; englische Gebäudenamen ohne Soviet/Asset-Suffixe;
+kurze runde Asphaltabschlüsse mit früher endendem Gehweg; herauszoomabhängige
+Uferfäden durch schneehinterlegte logische Wasser-Kacheln beseitigt. Sichtbares
+Wasser und Navigation unverändert, keine globale Shader-/Engine-Änderung.
+Startflächen werden erst um die feststehenden Stadtanker gelegt: alle 14
+Stadtgebäude-/Straßen-/Dienstlayouts und binären Geländeschichten erhalten.
+111 TS / 33 Python / 382 Modular, native Matrix/Parität und Zoom-Nahansichten
+geprüft. Installiert, echter Menü/Start `urban-O6nly5`. Frische Karten nötig.
+Kein Release/Deployment. Längere Matches/Netzwerktests bleiben separat offen.
+
+**Vorherige Umsetzung:** `urban-sidewalk-material.md`: Nutzer zeigte weiterhin
 starke Materialwiederholungen. Der kleine alte Quellausschnitt enthielt einen dunklen
 beschädigten Randstreifen. Jetzt längere, straßenorientierte Quellstücke nur aus der
 Gehfläche, mit deterministischen Varianten. Keine zusätzliche Änderung an Konturen:

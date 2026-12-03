@@ -548,17 +548,19 @@ export function generateCity(seed: number, players: number, catalog: CityAsset[]
   // free of houses and parked cars before services and landmarks are placed.
   for (const [left, top, right, bottom] of plan.civicAprons)
     for (let u = left; u < right; u++) for (let v = top; v < bottom; v++) reserved.add(key(u, v));
-  for (let side = 0; side < 2; side++) for (let i = 0; i < (side === 0 ? Math.ceil(players / 2) : Math.floor(players / 2)); i++) {
-    const sidePlayers = side === 0 ? Math.ceil(players / 2) : Math.floor(players / 2);
-    const u = Math.round((i + .5) * size / sidePlayers);
-    const v = side === 0 ? 6 : size - 7;
-    plan.starts.push([u, v]);
-    for (let du = -4; du <= 4; du++) for (let dv = -4; dv <= 4; dv++) reserved.add(key(u + du, v + dv));
-    const oreV = side === 0 ? 2 : size - 3;
-    for (let du = -2; du <= 2; du++) for (let dv = -2; dv <= 2; dv++) {
-      plan.resources.push([u + du, oreV + dv]); reserved.add(key(u + du, oreV + dv));
+  // Preserve the established approach clearance while placing town anchors.
+  // Final starts/fields are assigned around those anchors below: moving a field
+  // must not move a service station and reroll the town's subsequent frontages.
+  const approachLand = new Set<string>();
+  for(let side=0;side<2;side++) {
+    const count=side===0?Math.ceil(players/2):Math.floor(players/2);
+    for(let i=0;i<count;i++) {
+      const u=Math.round((i+.5)*size/count), v=side===0?6:size-7, oreV=side===0?2:size-3;
+      for(let du=-4;du<=4;du++) for(let dv=-4;dv<=4;dv++) approachLand.add(key(u+du,v+dv));
+      for(let du=-2;du<=2;du++) for(let dv=-2;dv<=2;dv++) approachLand.add(key(u+du,oreV+dv));
     }
   }
+  for(const k of approachLand) reserved.add(k);
   // Streets/crossings are complete and immutable during all actor placement.
   const roadAt=cachedRoadLookup(plan);
   const urbanAt=cachedUrbanLookup(plan);
@@ -890,6 +892,26 @@ export function generateCity(seed: number, players: number, catalog: CityAsset[]
     const apron: [number, number, number, number] = [eu, ev, eu + 1, ev + 1];
     plan.civicAprons.push(apron);
     for (let u = apron[0]; u < apron[2]; u++) for (let v = apron[1]; v < apron[3]; v++) reserved.add(key(u, v));
+  }
+  // City -> field -> player. Keep the approved town anchors, roads and entrances
+  // clear; use their actual occupancy rather than displacing a service station.
+  for(const k of approachLand) reserved.delete(k);
+  for(let side=0;side<2;side++) {
+    const count=side===0?Math.ceil(players/2):Math.floor(players/2);
+    for(let i=0;i<count;i++) {
+      const u=Math.round((i+.5)*size/count), v=side===0?3:size-4;
+      plan.starts.push([u,v]);
+      for(let du=-4;du<=4;du++) for(let dv=-4;dv<=4;dv++) reserved.add(key(u+du,v+dv));
+      const oreV=side===0?9:size-10, facing=side===0?1:-1;
+      const candidates:[number,number][]=[];
+      for(let x=u-6;x<=u+6;x++) for(let y=oreV-3;y<=oreV+3;y++)
+        if(x>=0 && x<size && y>6 && y<size-7 && (side===0?y<12:y>size-12) &&
+          !occupied.has(key(x,y)) && !entrances.has(key(x,y)) && !roadAt(plan,x,y)) candidates.push([x,y]);
+      candidates.sort((a,b)=>(a[0]-u)**2+(a[1]-oreV)**2-(b[0]-u)**2-(b[1]-oreV)**2 ||
+        Math.abs(a[0]-u)-Math.abs(b[0]-u) || facing*(a[1]-b[1]) || a[0]-b[0]);
+      if(candidates.length<25) throw new Error('Insufficient road-free starting resource land');
+      for(const point of candidates.slice(0,25)) { plan.resources.push(point); reserved.add(key(...point)); }
+    }
   }
   // A square gets one institutional anchor, not two automatic monumental
   // corner wings. Empty civic parcels are assigned below.

@@ -6,6 +6,27 @@ export function industrialSnowEdge(blocks: readonly { left: number; right: numbe
   return !blocks.some(b => u >= b.left && u < b.right && v >= b.top && v < b.bottom) &&
     blocks.some(b => b.district === 'industrial' && u >= b.left-1 && u <= b.right && v >= b.top-1 && v <= b.bottom);
 }
+// Continuous city extents along a street, including the half-cell ground rim.
+export function urbanStreetRuns(plan:{blocks:readonly {left:number;right:number;top:number;bottom:number;district:string}[];river:number;riverReach:readonly number[]},street:{axis:string;fixed:number}):[number,number][] {
+  const runs:[number,number][]=[];
+  for(const b of plan.blocks) if(b.district!=='village') {
+    const crossMin=street.axis==='u'?b.top-1:b.left-1, crossMax=street.axis==='u'?b.bottom:b.right;
+    if(street.fixed>=crossMin && street.fixed<=crossMax)
+      runs.push(street.axis==='u'?[b.left-1.5,b.right+.5]:[b.top-1.5,b.bottom+.5]);
+  }
+  if(street.axis==='u' && Math.abs(street.fixed-plan.river)<=3) runs.push([plan.riverReach[0]-.5,plan.riverReach[1]+.5]);
+  if(street.axis==='v' && street.fixed>=plan.riverReach[0] && street.fixed<=plan.riverReach[1]) runs.push([plan.river-3.5,plan.river+3.5]);
+  return runs;
+}
+// Asphalt ends as a rounded tongue into the existing dirt road. Sidewalks end
+// sooner, so no curb/barrier crosses the driving lane. No change to logical roads.
+export function roadEndProfile(runs:readonly (readonly number[])[],along:number,half:number):[number,number] {
+  let outside=Infinity;
+  for(const [left,right] of runs) outside=Math.min(outside,Math.max(left-along,0,along-right));
+  if(outside>=1) return [0,0];
+  const core=half*Math.sqrt(Math.max(0,1-outside*outside));
+  return [core,core+(.62-half)*Math.max(0,1-outside/.5)];
+}
 function snowHash(seed: number, x: number, y: number): number {
   let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ seed;
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d);

@@ -18,6 +18,7 @@ const plannerParts = compile(source).split('require("./NeighborhoodWave.js")');
 if (plannerParts.length !== 2) throw new Error('Expected exactly one static neighbourhood-wave import');
 files['planner.js'] = strToU8(`var urbanWaveExports = {};\n(function(exports) {\n${compile(waveSource)}\n})(urbanWaveExports);\n${plannerParts.join('urbanWaveExports')}`);
 files['catalog.json'] = strToU8(JSON.stringify(catalog));
+files['building-names.json'] = await readFile(resolve(root, 'art-source/urban-warfare/building-names.json'));
 for (const cut of catalog) {
   const original = await readFile(resolve(root, cut.output));
   files[`art/${cut.id}.png`] = original;
@@ -65,7 +66,7 @@ for (const [index, source] of ['t01', 't03'].entries())
 const nativeSources: Record<string, string> = {};
 for (const file of ['UrbanCityRuntime.cs', 'UrbanCityExporter.cs']) nativeSources[file] = createHash('sha256').update(await readFile(resolve(root, 'OpenRA.Mods.CA/MapGeneration', file))).digest('hex');
 const terrainSources: Record<string, string> = {};
-for (const file of ['mods/ca/bits/terrain/rubberduck/urban_water_base.png', 'mods/ca/bits/terrain/rubberduck/water_marker_v01.png',
+for (const file of ['art-source/urban-warfare/building-names.json', 'mods/ca/bits/terrain/rubberduck/urban_water_base.png', 'mods/ca/bits/terrain/rubberduck/water_marker_v01.png',
   'mods/ca/bits/terrain/rubberduck/urban_snow_base.png', 'mods/ca/tilesets/rubberduck-temperate.yaml', 'tools/urban-preview/PrepareCityAssets.ts', 'tools/urban-preview/UrbanGarrisons.ts'])
   terrainSources[file] = createHash('sha256').update(await readFile(resolve(root, file))).digest('hex');
 files['provenance.json'] = strToU8(JSON.stringify({ version: 1, terrainSources, waveSha256: createHash('sha256').update(waveSource).digest('hex'), prepareSha256: createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex'), nativeSources, sourceSha256: createHash('sha256').update(source).digest('hex'), catalogSha256: createHash('sha256').update(files['catalog.json']).digest('hex') }));

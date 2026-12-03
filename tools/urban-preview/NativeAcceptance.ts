@@ -22,7 +22,10 @@ const viewIndex = process.argv.indexOf('--view');
 const view = viewIndex < 0 ? undefined : process.argv[viewIndex + 1]?.split(',').map(Number);
 assert(viewIndex < 0 || (view?.length === 2 && view.every(n => Number.isInteger(n) && n >= 0)), '--view requires logical u,v');
 assert(!(view && focus), '--view and --focus are mutually exclusive');
-const detail = process.argv.includes('--detail') || !!focus || !!view;
+const zoomIndex = process.argv.indexOf('--zoom');
+const zoom = zoomIndex < 0 ? undefined : Number(process.argv[zoomIndex + 1]);
+assert(zoom === undefined || (Number.isFinite(zoom) && zoom >= .15 && zoom <= 2), '--zoom requires .15–2');
+const detail = process.argv.includes('--detail') || !!focus || !!view || zoom !== undefined;
 const replayIndex = process.argv.indexOf('--replay');
 const replay = replayIndex < 0 ? undefined : process.argv[replayIndex + 1];
 assert(replayIndex < 0 || (soak && replay), '--replay requires --soak and a recording path');
@@ -37,7 +40,7 @@ assert(generatedIndex < 0 || generated, '--generated requires a diagnostic map p
 assert(!saveLoad || (generated && !soak && !occupation && !detail && !replay), '--save-load requires an uninstrumented generated map');
 assert(!detail || (generated && !soak && !occupation), '--detail requires a generated diagnostic map');
 assert(!soak || (generated && !occupation), '--soak requires --generated with a public city package');
-const positional = process.argv.slice(2).filter((arg, i, args) => arg !== '--occupation' && arg !== '--save-load' && arg !== '--profile' && arg !== '--soak' && arg !== '--detail' && arg !== '--soak-ticks' && arg !== '--replay' && arg !== '--focus' && arg !== '--view' && arg !== '--generated' && (i === 0 || (args[i - 1] !== '--generated' && args[i - 1] !== '--soak-ticks' && args[i - 1] !== '--replay' && args[i - 1] !== '--view' && args[i - 1] !== '--focus')));
+const positional = process.argv.slice(2).filter((arg, i, args) => arg !== '--zoom' && (i === 0 || args[i - 1] !== '--zoom') && arg !== '--occupation' && arg !== '--save-load' && arg !== '--profile' && arg !== '--soak' && arg !== '--detail' && arg !== '--soak-ticks' && arg !== '--replay' && arg !== '--focus' && arg !== '--view' && arg !== '--generated' && (i === 0 || (args[i - 1] !== '--generated' && args[i - 1] !== '--soak-ticks' && args[i - 1] !== '--replay' && args[i - 1] !== '--view' && args[i - 1] !== '--focus')));
 const engine = resolve(positional[0] ?? join(root, 'engine'));
 const content = positional[1] ?? join(process.env.APPDATA ?? '', 'OpenRA/Content');
 const mapName = occupation && generated ? 'occupation-' + basename(generated) : replay && generated ? 'urban-replay-' + basename(generated).replace(/^urban-soak-/, '') : generated ? (saveLoad ? 'urban-save-' + basename(generated) : soak ? (profile ? `urban-profile-${soakTicks}-` : soakTicks === 3000 ? 'urban-soak-' : `urban-soak-${soakTicks}-`) + basename(generated).replace('urban-generated-', '') : (view ? `view-${view.join('-')}-` : focus ? `focus-${focus}-` : detail ? 'detail-' : '') + basename(generated)) : occupation ? 'urban-occupation-lab.oramap' : 'urban-river-lab.oramap';
@@ -46,7 +49,7 @@ const sourceArchive = await readFile(mapSource);
 const generatedPlan = generated ? JSON.parse(new TextDecoder().decode(unzipSync(sourceArchive)['urban-plan.json'])) : undefined;
 const accessProbes: { id: string }[] = generated ? JSON.parse(new TextDecoder().decode(unzipSync(sourceArchive)['urban-access-probes.json'] ?? strToU8('[]'))) : [];
 const probeNames: string[] = generatedPlan ? [...generatedPlan.crossings.map((_: number, i: number) => `urban.generated.probe.${i}`), ...(generatedPlan.services ?? []).flatMap((_: unknown, i: number) => [0, 1].map(lane => `urban.generated.service-probe.${i}.${lane}`)), ...accessProbes.map(p => p.id)] : ['urban.probe.0', 'urban.probe.1'];
-const evidenceName = generated ? mapName.replace(/\.oramap$/, '') : occupation ? 'occupation' : 'native';
+const evidenceName = generated ? mapName.replace(/\.oramap$/, '') + (zoom === undefined ? '' : `-zoom-${zoom}`) : occupation ? 'occupation' : 'native';
 await access(join(engine, 'bin/OpenRA.exe'));
 await access(content);
 const support = await mkdtemp(join(tmpdir(), 'ymca-urban-acceptance-'));
@@ -97,7 +100,7 @@ if (replay) {
   const files = unzipSync(sourceArchive);
   const rules = new TextDecoder().decode(files['urban-rules.yaml']);
   assert(rules.includes('ZoomScale: 0.2'), 'Expected generated overview camera');
-  let cameraRules = rules.replace('ZoomScale: 0.2', focus ? 'ZoomScale: 0.8' : 'ZoomScale: 0.55');
+  let cameraRules = rules.replace('ZoomScale: 0.2', `ZoomScale: ${zoom ?? (focus ? .8 : .55)}`);
   if (focus) {
     const plan = generatedPlan as CityPlan;
     const object = plan.objects.find(o => o.asset === focus);
@@ -179,7 +182,7 @@ try {
       const result = {
         screenshotAvailable: screenshotReady,
         gameSavePath, savedMapPath, saveStatePath: saveLoad ? join(support, 'Logs/urban-save-state.txt') : undefined,
-        supportDirectory: support, installedMapPath, replay: !!replay, replays, focusAsset: focus, viewPoint: view,
+        supportDirectory: support, installedMapPath, replay: !!replay, replays, focusAsset: focus, viewPoint: view, cameraZoom: detail ? (zoom ?? (focus ? .8 : .55)) : undefined,
         passed: true, profilingEnabled: profile, measurementOnly: soak, durationTicks: soak ? soakTicks : undefined, cameraOnlyVariant: detail, accessProbeCount: accessProbes.length, declaredEngineVersion,
         engineGameSha256: createHash('sha256').update(await readFile(join(engine, 'bin/OpenRA.Game.dll'))).digest('hex'),
         modAsSha256: createHash('sha256').update(await readFile(join(engine, 'bin/OpenRA.Mods.AS.dll'))).digest('hex'),

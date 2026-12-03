@@ -56,6 +56,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 		{
 			public readonly Dictionary<string, byte[]> Files;
 			public readonly Asset[] Assets;
+			public readonly Dictionary<string, string> BuildingNames;
 			public readonly Dictionary<string, Sample> Samples;
 			public readonly string Fingerprint;
 			public Kit()
@@ -74,6 +75,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 					Files.Add(entry.FullName, output.ToArray());
 				}
 				Assets = JsonConvert.DeserializeObject<Asset[]>(Text("catalog.json"));
+				BuildingNames = JsonConvert.DeserializeObject<Dictionary<string, string>>(Text("building-names.json"));
 				Samples = JsonConvert.DeserializeObject<Dictionary<string, Sample>>(Text("samples.json"));
 				foreach (var pair in Samples) pair.Value.Pixels = Files["samples/" + pair.Key + ".rgba"];
 			}

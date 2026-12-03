@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { RURAL_HOMES, RETIRED_RURAL_FRONTAGES, generateCity, validateCity, roadAt, waterAt, districtForAsset, riverCenterAt, urbanRiverReach, cityPoint, cells, buildingFootprint, type CityAsset, type CityObject } from './CityGenerator.js';
 import { urbanAccessProbes } from './UrbanAccessProbes.js';
 const catalog: CityAsset[] = JSON.parse(readFileSync(new URL('../../art-source/urban-warfare/cutout-catalog.json', import.meta.url), 'utf8'));
-test('team scaling adds one crossing per player pair plus one, with connected separated mouths', () => {
+test('team scaling keeps connected crossings and every player behind a road-free Tiberium field', () => {
   for (let players = 2; players <= 16; players++) for (const seed of [0, 1, 7, 42, 3189639203]) {
     const plan = generateCity(seed, players, catalog);
     assert.equal(plan.size, 56 + Math.ceil((players - 2) / 2) * 8);
     assert.equal(plan.crossings.length, Math.ceil(players / 2) + 1);
+    for(const [i,[u,v]] of plan.starts.entries()) {
+      const field=plan.resources.slice(i*25,(i+1)*25), facing=v<plan.river?1:-1;
+      assert.equal(field.length,25,'Retain equal starting resource amounts');
+      assert(field.every(([x,y])=>(y-v)*facing>=3 && Math.abs(y-plan.river)<Math.abs(v-plan.river)), 'City -> field -> start, with deployment clearance');
+      assert(field.every(([x,y])=>!roadAt(plan,x,y)), 'Resources must not grow on approaches or cross-streets');
+      assert(field.every(([x])=>Math.abs(x-u)<plan.size/(v<plan.river?Math.ceil(players/2):Math.floor(players/2))/2),'Keep each field inside its own player sector');
+    }
     for (const [i, u] of plan.crossings.entries()) {
       if (i) assert(u - plan.crossings[i - 1] >= 4);
       for (let v = plan.river - 3; v <= plan.river + 3; v++) assert(roadAt(plan, u, v));
@@ -16,6 +24,13 @@ test('team scaling adds one crossing per player pair plus one, with connected se
         assert(plan.streets.some(s => s.axis === 'u' && s.fixed === v && s.start <= u && s.end >= u), 'Both bridge mouths must join the bank road');
     }
     validateCity(plan);
+  }
+});
+test('new starting fields do not displace town anchors and reroll established frontages', () => {
+  // Approved town buildings from 01fd933e; outskirts may adapt to new player land.
+  for(const [seed,expected] of [[18,'c061441059dbba9bc096e916c621f81fc2fa53471a77a8c0d7c12e6543395fec'],[35,'c17de79f891ae85f516188ea2437d6a3188874d97f20daa8c2cb74a78d487524']] as const) {
+    const town=generateCity(seed,8,catalog).objects.filter(o=>o.entrance && o.district!=='village');
+    assert.equal(createHash('sha256').update(JSON.stringify(town)).digest('hex'),expected);
   }
 });
 test('integer reachability keys cannot wrap an out-of-map objective onto the opposite edge', () => {

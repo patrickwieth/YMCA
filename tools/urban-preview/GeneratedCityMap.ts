@@ -7,7 +7,7 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import sharp, { type Region } from 'sharp';
 import { cityMapPreview } from './CityMapPreview.js';
 import { generateCity, key, validateCity, waterAt, roadAt, riverCenterAt, urbanRiverReach, urbanAt, cityPoint, type CityAsset, type CityObject, residentialIncomeAssets } from './CityGenerator.js';
-import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, sidewalkSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask, ruralRoadHalfWidth } from './UrbanGroundGeometry.js';
+import { urbanStreetRuns, roadEndProfile, riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, sidewalkSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask, ruralRoadHalfWidth } from './UrbanGroundGeometry.js';
 import { civilianGarrisonRules, civilianGarrisonInheritance, civilianBotRules, bankNeighborhoodRules } from './UrbanGarrisons.js';
 import { urbanAccessProbes } from './UrbanAccessProbes.js';
 
@@ -42,6 +42,7 @@ async function pixels(path: string, crop?: Region) {
   return image.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 }
 const art = 'art-source/urban-warfare';
+const buildingNames:Record<string,string> = JSON.parse((await input(`${art}/building-names.json`)).toString());
 const snow = await pixels(`${art}/road-core/snow-from-sand.png`, { left: 48, top: 24, width: 32, height: 16 });
 const water = await pixels('mods/ca/bits/terrain/rubberduck/water_v01.png', { left: 320, top: 160, width: 128, height: 64 });
 const asphalt = await pixels('mods/ca/bits/misc/buildings/Isometric_pixel_art_...-836660322-0.png', { left: 113, top: 113, width: 8, height: 8 });
@@ -143,6 +144,7 @@ for(const s of plan.streets) for(let t=Math.ceil(Math.max(0,s.start));t<=Math.mi
 // The binary terrain remains real Water under bridges; chunks are nonblocking art only.
 let chunkCount = 0;
 const [riverLeft, riverRight] = urbanRiverReach(plan);
+const streetRuns=new Map(plan.streets.map(s=>[s,urbanStreetRuns(plan,s)]));
 const groundCache = new Map<string, string>();
 for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 8) {
   const cw = 1088, ch = 288;
@@ -268,6 +270,15 @@ for (let mu0 = 0; mu0 < width; mu0 += 8) for (let mv0 = 0; mv0 < height; mv0 += 
         if(Math.abs(Math.abs(acrossRoad)-.13)>.04) material=farmEarth;
       }
       if(material===farmEarth && asphaltRepairAt(seed^0x6321,pu,pv)) material=farmEarthAlt;
+      if(rural && !wet && !naturalBank && !visualWater && distance<.62) {
+        const street=(rowEnd ? Math.sqrt(rowDistance*rowDistance+rowEnd*rowEnd) : rowDistance)===distance ? nearRow! : nearColumn!;
+        const [core,rim]=roadEndProfile(streetRuns.get(street)!,street.axis==='u'?pu:pv,arterial?.42:.29);
+        if(distance<core) { material=asphalt; snowCover=0; }
+        else if(distance<rim) {
+          material=paving;
+          snowCover=cityShoulderSnow(seed,pu,pv,rim-distance);
+        }
+      }
       const endDistance=Math.min(pu-riverLeft,riverRight-pu);
       const endBank=urbanBank && !abutment &&
         (promenade || ((material===paving || material===quayPaving) && riverDistance<3.5 && distance>.62)) &&
@@ -389,7 +400,8 @@ async function registerObject(o: CityObject): Promise<string> {
   let body = `\tImmobile:\n\t\tOccupiesSpace: ${['parked-vehicle', 'service-vehicle', 'park-furniture'].includes(cut.category) ? 'true' : 'false'}\n`;
   if (cut.category.startsWith('courtyard')) body = `\tBuilding:\n\t\tDimensions: ${objectWidth},${objectHeight}\n\t\tFootprint: ${Array.from({ length: objectHeight }, () => 'x'.repeat(objectWidth)).join(' ')}\n`;
   if (o.entrance) {
-    body = `\tBuilding:\n\t\tDimensions: ${objectWidth},${objectHeight}\n\t\tFootprint: ${Array.from({ length: objectHeight }, () => 'x'.repeat(objectWidth)).join(' ')}\n\tHealth:\n\t\tHP: 100000\n\tHitShape:\n\tTooltip:\n\t\tName: ${o.asset.replaceAll('-', ' ')}\n\tSelectable:\n\tSelectionDecorations:\n\tTargetable:\n\t\tTargetTypes: Ground, Structure\n\tUrbanBuildingDetails:\n\t\tKind: ${(o.civicRole === 'fire' ? 'Feuerwehrdepot' : o.civicRole === 'police' ? 'Polizeistation' : undefined) ?? incomes[o.asset]?.[0] ?? (o.district === 'village' ? 'Dorfgebaeude' : o.district === 'industrial' ? 'Industriegebaeude' : 'Stadtgebaeude')}\n`;
+    assert(buildingNames[o.asset], `Missing civilian display name: ${o.asset}`);
+    body = `\tBuilding:\n\t\tDimensions: ${objectWidth},${objectHeight}\n\t\tFootprint: ${Array.from({ length: objectHeight }, () => 'x'.repeat(objectWidth)).join(' ')}\n\tHealth:\n\t\tHP: 100000\n\tHitShape:\n\tTooltip:\n\t\tName: ${buildingNames[o.asset]}\n\tSelectable:\n\tSelectionDecorations:\n\tTargetable:\n\t\tTargetTypes: Ground, Structure\n\tUrbanBuildingDetails:\n\t\tKind: ${buildingNames[o.asset]}\n`;
     if (!incomes[o.asset] && !o.civicRole && o.district !== 'industrial') body += '\t\tNeighborhoodContributor: true\n';
     if (!incomes[o.asset] && !o.civicRole) body += civilianGarrisonInheritance;
     if (incomes[o.asset]) body += `\tMustBeDestroyed:\n\tUrbanIncomeBuilding:\n\t\tCapacity: ${residentialIncomeAssets.includes(o.asset) ? 4 : 6}\n\t\tIncome: ${incomes[o.asset][1]}\n${o.asset === 'soviet-district-bank' ? bankNeighborhoodRules : ''}\t\tIncomeMilliseconds: 5000\n\t\tCombatMilliseconds: 4000\n\tWithIdleOverlay@URBAN-FLAG:\n\t\tImage: ctflag\n\t\tSequence: idle\n\t\tPalette: player\n\t\tIsPlayerPalette: true\n\t\tOffset: 0,724,0\n\t\tRequiresCondition: urban-occupied\n`;

@@ -82,15 +82,14 @@ namespace OpenRA.Mods.CA.MapGeneration
 					var pumpjack = o.Asset == "soviet-oil-pumpjack" || o.Asset == "soviet-oil-pumpjack-yard";
 					var refinery = o.Asset == "soviet-compact-refinery" || o.Asset == "soviet-refinery-powerhouse" || o.Asset == "urban-refinery-plant";
 					var commerce = o.Asset == "urban-konsum" || o.Asset == "urban-supermarket" || o.Asset == "urban-weekly-market" || o.Asset == "urban-market-hall";
-					var kind = commerce ? "Wohngebietsmarkt" : o.Asset == "soviet-district-bank" ? "Bank" : pumpjack ? "Oelfoerderanlage" : refinery ? "Raffinerie" : o.CivicRole == "fire" ? "Feuerwehrdepot" : o.CivicRole == "police" ? "Polizeistation" :
-						o.District == "industrial" ? "Industriegebaeude" : o.District == "village" ? "Dorfgebaeude" : "Stadtgebaeude";
+					var kind = o.Entrance == null ? null : kit.BuildingNames[o.Asset];
 					var income = o.Asset == "soviet-district-bank" ? 25 : pumpjack ? 20 : refinery ? 30 : commerce ? 10 : 0;
 					var body = "\tImmobile:\n\t\tOccupiesSpace: " + (cut.Category == "parked-vehicle" || cut.Category == "service-vehicle" || cut.Category == "park-furniture" ? "true" : "false") + "\n";
 					if (cut.Category.StartsWith("courtyard", StringComparison.Ordinal))
 						body = $"\tBuilding:\n\t\tDimensions: {objectWidth},{objectHeight}\n\t\tFootprint: {string.Join(" ", Enumerable.Repeat(new string('x', objectWidth), objectHeight))}\n";
 					if (o.Entrance != null)
 					{
-						body = $"\tBuilding:\n\t\tDimensions: {objectWidth},{objectHeight}\n\t\tFootprint: {string.Join(" ", Enumerable.Repeat(new string('x', objectWidth), objectHeight))}\n\tHealth:\n\t\tHP: 100000\n\tHitShape:\n\tTooltip:\n\t\tName: {o.Asset.Replace('-', ' ')}\n\tSelectable:\n\tSelectionDecorations:\n\tTargetable:\n\t\tTargetTypes: Ground, Structure\n\tUrbanBuildingDetails:\n\t\tKind: {kind}\n";
+						body = $"\tBuilding:\n\t\tDimensions: {objectWidth},{objectHeight}\n\t\tFootprint: {string.Join(" ", Enumerable.Repeat(new string('x', objectWidth), objectHeight))}\n\tHealth:\n\t\tHP: 100000\n\tHitShape:\n\tTooltip:\n\t\tName: {kind}\n\tSelectable:\n\tSelectionDecorations:\n\tTargetable:\n\t\tTargetTypes: Ground, Structure\n\tUrbanBuildingDetails:\n\t\tKind: {kind}\n";
 						if (income == 0 && string.IsNullOrEmpty(o.CivicRole) && o.District != "industrial") body += "\t\tNeighborhoodContributor: true\n";
 						if (income == 0 && string.IsNullOrEmpty(o.CivicRole)) body += "\tInherits@URBAN-GARRISON: ^URBAN-CIVILIAN-GARRISON\n";
 						if (income != 0) body += $"\tMustBeDestroyed:\n\tUrbanIncomeBuilding:\n\t\tCapacity: {(commerce ? 4 : 6)}\n\t\tIncome: {income}\n{(income == 25 ? kit.Text("bank-neighborhood.yaml") : "")}\t\tIncomeMilliseconds: 5000\n\t\tCombatMilliseconds: 4000\n\tWithIdleOverlay@URBAN-FLAG:\n\t\tImage: ctflag\n\t\tSequence: idle\n\t\tPalette: player\n\t\tIsPlayerPalette: true\n\t\tOffset: 0,724,0\n\t\tRequiresCondition: urban-occupied\n";
@@ -327,6 +326,28 @@ namespace OpenRA.Mods.CA.MapGeneration
 			}
 			return cover;
 		}
+		List<(double Left, double Right)> UrbanStreetRuns(Street street)
+		{
+			var runs = new List<(double, double)>();
+			foreach (var b in p.Blocks.Where(b => b.District != "village"))
+			{
+				var crossMin = street.Axis == "u" ? b.Top - 1 : b.Left - 1;
+				var crossMax = street.Axis == "u" ? b.Bottom : b.Right;
+				if (street.Fixed >= crossMin && street.Fixed <= crossMax)
+					runs.Add(street.Axis == "u" ? (b.Left - 1.5, b.Right + .5) : (b.Top - 1.5, b.Bottom + .5));
+			}
+			if (street.Axis == "u" && Math.Abs(street.Fixed - p.River) <= 3) runs.Add((p.RiverReach[0] - .5, p.RiverReach[1] + .5));
+			if (street.Axis == "v" && street.Fixed >= p.RiverReach[0] && street.Fixed <= p.RiverReach[1]) runs.Add((p.River - 3.5, p.River + 3.5));
+			return runs;
+		}
+		static (double Core, double Rim) RoadEndProfile(List<(double Left, double Right)> runs, double along, double half)
+		{
+			var outside = double.PositiveInfinity;
+			foreach (var run in runs) outside = Math.Min(outside, Math.Max(Math.Max(run.Left - along, 0), along - run.Right));
+			if (outside >= 1) return (0, 0);
+			var core = half * Math.Sqrt(Math.Max(0, 1 - outside * outside));
+			return (core, core + (.62 - half) * Math.Max(0, 1 - outside / .5));
+		}
 		void Ground(HashSet<(int, int)> resources)
 		{
 			// Exterior loading-door routes remain passable snow, not a paved enclosure.
@@ -366,6 +387,7 @@ namespace OpenRA.Mods.CA.MapGeneration
 			}
 			var walks = p.Walkways.Select(a => (a[0], a[1])).Where(a => !snowAccess.Contains(a)).ToHashSet();
 			var decals = GroundDecals();
+			var streetRuns = p.Streets.ToDictionary(s => s, UrbanStreetRuns);
 			var cache = new Dictionary<string, string>();
 			for (var x0 = 0; x0 < width; x0 += 8) for (var y0 = 0; y0 < height; y0 += 8)
 				{
@@ -487,6 +509,13 @@ namespace OpenRA.Mods.CA.MapGeneration
 									}
 									if (material == "farm-earth" && SnowNoise((p.Seed ^ 0x6321u) ^ 0x7253u, pu * .75, pv * .75) * .8 + SnowNoise((p.Seed ^ 0x6321u) ^ 0x3a15u, pu * 3, pv * 3) * .2 > .61)
 										material = "farm-earth-alt";
+									if (rural && !wet && !naturalBank && !visualWater && distance < .62)
+									{
+										var street = (rowEnd > 0 ? Math.Sqrt(rowDistance * rowDistance + rowEnd * rowEnd) : rowDistance) == distance ? row : col;
+										var profile = RoadEndProfile(streetRuns[street], street.Axis == "u" ? pu : pv, arterial ? .42 : .29);
+										if (distance < profile.Core) { material = "asphalt"; snowCover = 0; }
+										else if (distance < profile.Rim) { material = "paving"; snowCover = CityShoulderSnow(p.Seed, pu, pv, profile.Rim - distance); }
+									}
 									var endDistance = Math.Min(pu - p.RiverReach[0], p.RiverReach[1] - pu);
 									var endBank = urban && !abutment && (promenade || ((material == "paving" || material == "quay-paving") && bank < 3.5 && distance > .62)) &&
 										endDistance < 2 && endDistance < .35 + SnowNoise(p.Seed ^ 0x2781u, pu * 2, pv * 2) * 1.25;

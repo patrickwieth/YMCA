@@ -42,11 +42,17 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
     }
     assert(incomeRules.some(r=>r.includes('Income: 10\n')), 'Residential income is actor-bound, not merely catalogued');
     const buildingRules = rules.match(/^URBAN\.GENERATED\.OBJECT\.\d+:\n(?:\t[^\n]*\n)*/gm) ?? [];
+    const names:Record<string,string> = JSON.parse(await readFile(new URL('art-source/urban-warfare/building-names.json',root),'utf8'));
     let houses = 0;
     for (const block of buildingRules) {
+      if(block.includes('UrbanBuildingDetails:')) {
+        const name=block.match(/\t\tName: ([^\n]+)/)?.[1];
+        assert(name && Object.values(names).includes(name), 'Civilian tooltips must use reviewed English names');
+        assert(!/soviet|urban|winter|-[a-g]$/i.test(name));
+      }
       if (block.includes('UrbanIncomeBuilding:')) {
         assert(!block.includes('Inherits@URBAN-GARRISON:'), 'Income interiors must never fire outward');
-      } else if (block.includes('UrbanBuildingDetails:') && !block.includes('Kind: Feuerwehrdepot') && !block.includes('Kind: Polizeistation')) {
+      } else if (block.includes('UrbanBuildingDetails:') && !block.includes('Kind: Fire Station') && !block.includes('Kind: Police Station')) {
         assert(block.includes('Inherits@URBAN-GARRISON:'));
         houses++;
       }
@@ -54,10 +60,10 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
     assert(houses > 20);
     assert(rules.includes('BaseActor: mcv.soviet'));
     assert.equal(plan.services.filter(site => site.role === 'fire').length, players === 8 ? 1 : 2);
-    assert(rules.includes('Kind: Feuerwehrdepot'));
+    assert(rules.includes('Kind: Fire Station'));
     assert.equal(plan.services.filter(site => site.role === 'police').length, players === 8 ? 1 : 2);
     assert.deepEqual(plan.missingServiceArt, []);
-    assert(rules.includes('Kind: Polizeistation'));
+    assert(rules.includes('Kind: Police Station'));
     assert(!yaml.includes('urban.generated.service-probe.'), 'Vehicle access probes must stay in the hidden diagnostic package');
     const bin = Buffer.from(files['map.bin']);
     const width = bin.readUInt16LE(1), height = bin.readUInt16LE(3), count = width * height;
@@ -200,26 +206,34 @@ for (const [players, seedHex] of [[8, '00000001'], [12, '0000002a']] as const) {
     }
   });
 }
-test('urban water has an exact native tile footprint without changing source colors or shared water', async () => {
+test('logical water uses a snow backing at low zoom while visible water and shared markers stay unchanged', async () => {
   const original = await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/water_marker_v01.png', root))).ensureAlpha().raw().toBuffer();
   const prepared = await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/urban_water_base.png', root))).ensureAlpha().raw().toBuffer();
-  let removed = 0, retained = 0;
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
-    const i = (y * 128 + x) * 4;
-    assert.deepEqual(prepared.subarray(i, i + 3), original.subarray(i, i + 3));
-    if (Math.abs((x + .5 - 64) / 64) + Math.abs((y + .5 - 32) / 32) >= 1) {
-      assert.equal(prepared[i + 3], 0);
-      if (original[i + 3]) removed++;
-    } else {
-      assert.equal(prepared[i + 3], original[i + 3]);
-      if (prepared[i + 3]) retained++;
-    }
-  }
-  assert.equal(removed, 314, 'Reviewed original marker overhang must stay detectable');
-  assert(retained > 3900);
+  const snow=await sharp(await readFile(new URL('art-source/urban-warfare/road-core/snow-from-sand.png',root))).extract({left:0,top:0,width:128,height:64}).ensureAlpha().raw().toBuffer();
+  assert.deepEqual(prepared,snow,'No contrasting logical diamond may leak around the continuous river silhouette');
+  let overhang=0;
+  for(let y=0;y<64;y++) for(let x=0;x<128;x++)
+    if(Math.abs((x+.5-64)/64)+Math.abs((y+.5-32)/32)>=1 && original[(y*128+x)*4+3]) overhang++;
+  assert.equal(overhang,314,'Shared marker must not be trimmed or replaced');
+  const kit=unzipSync(await readFile(new URL('OpenRA.Mods.CA/MapGeneration/UrbanRuntime/kit.zip',root)));
+  const visible=await sharp(await readFile(new URL('mods/ca/bits/terrain/rubberduck/water_v01.png',root))).extract({left:320,top:160,width:128,height:64}).ensureAlpha().raw().toBuffer();
+  assert.deepEqual(Buffer.from(kit['samples/water.rgba']),visible,'The visible river must retain its original water pixels');
   const terrain = await readFile(new URL('mods/ca/tilesets/rubberduck-temperate.yaml', root), 'utf8');
   assert.match(terrain, /Template@4501:[\s\S]*?Images: bits\/terrain\/rubberduck\/urban_water_base\.png[\s\S]*?0: Water/);
   assert.match(terrain, /Template@1050:[\s\S]*?Images: bits\/terrain\/rubberduck\/water_marker_v01\.png/);
+});
+
+test('all civilian building variants have reviewed English display names', async () => {
+  const catalog=JSON.parse(await readFile(new URL('art-source/urban-warfare/cutout-catalog.json',root),'utf8'));
+  const names:Record<string,string>=JSON.parse(await readFile(new URL('art-source/urban-warfare/building-names.json',root),'utf8'));
+  for(const a of catalog.filter((a:{category:string})=>['building','building-group'].includes(a.category))) {
+    assert(names[a.id],a.id);
+    assert.match(names[a.id],/^[A-Z][A-Za-z' -]*$/);
+    assert(!/soviet|urban|winter|-[a-g]$/i.test(names[a.id]),a.id);
+  }
+  assert.equal(names['soviet-civic-government-hall'],'Town Hall');
+  assert.equal(names['soviet-civic-fire-station-b'],'Fire Station');
+  assert.equal(names['soviet-district-bank'],'Bank');
 });
 
 test('snow metadata preserves image data and can be applied idempotently', async () => {

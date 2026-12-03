@@ -34,6 +34,15 @@ for (const players of [3, 16]) {
   const a = await readFile(join(first, filename)), b = await readFile(join(second, filename));
   assert.deepEqual(a, b, 'Native export must be byte-reproducible');
   const files = unzipSync(a);
+  const names:Record<string,string>=JSON.parse(await readFile(resolve(root,'art-source/urban-warfare/building-names.json'),'utf8'));
+  const rules=strFromU8(files['urban-rules.yaml']);
+  const named=(rules.match(/^URBAN\.RUNTIME\.OBJECT\.\d+:\n(?:\t[^\n]*\n)*/gm) ?? []).filter(b=>b.includes('UrbanBuildingDetails:'));
+  assert(named.length>0,'Expected native civilian buildings');
+  for(const block of named) {
+    const name=block.match(/\t\tName: ([^\n]+)/)?.[1];
+    assert(name && Object.values(names).includes(name),'Native tooltips must use reviewed English names');
+    assert(block.includes(`Kind: ${name}\n`));
+  }
   const plan: CityPlan = JSON.parse(strFromU8(files['urban-plan.json']));
   assert.deepEqual(plan, generateCity(seed >>> 0, players, catalog), 'Managed runtime must use the same planner as development tools');
   const binary = Buffer.from(files['map.bin']);

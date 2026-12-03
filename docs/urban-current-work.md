@@ -1,6 +1,16 @@
 # Urban implementation / acceptance checkpoint
 
-**Latest — repeating sidewalk material:** [urban-sidewalk-material.md](urban-sidewalk-material.md).
+**Latest — starts, names, road ends and zoomed river edges:**
+[urban-starts-names-and-transitions.md](urban-starts-names-and-transitions.md).
+City -> Tiberium -> player, with equal road-free fields; English civilian names;
+short rounded asphalt-to-dirt ends; no leaking blue logical-water outlines at low
+zoom. 111 TS / 33 Python / 382 Modular and native planner/export/pixel checks pass.
+All 14 town-building/street/service layouts and binary terrain layers preserved;
+peripheral player land, farms and resources intentionally adapt. Native zooms and
+close views inspected. Final installed menu/start `urban-O6nly5`. Fresh maps
+required; no release/deployment.
+
+**Previous — repeating sidewalk material:** [urban-sidewalk-material.md](urban-sidewalk-material.md).
 The earlier contour correction did not remove the repeated damaged donor lip.
 Long, road-oriented native walking-surface cuts now exclude that band and vary per
 panel. No geometry or snow-mask change: all 14 plans/binary maps and 1,864 floor

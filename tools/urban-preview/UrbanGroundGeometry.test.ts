@@ -1,10 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
-import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, bridgeAbutmentAt, diamondSample, sidewalkSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask } from './UrbanGroundGeometry.js';
+import { riverBankWidth, riverBankSnow, quayEndEarth, farmPathDistance, farmPathWidth, snowPixelVisible, cityShoulderSnow, asphaltWear, asphaltRepairAt, ruralRoadFlip, ruralRoadSnowCover, ruralDirtCover, ruralPathSnowCover, industrialSnowEdge, urbanStreetRuns, roadEndProfile, bridgeAbutmentAt, diamondSample, sidewalkSample, groundLayerDepth, winterPatchCover, winterBoundaryCover, doorLinkMask } from './UrbanGroundGeometry.js';
 import { generateCity, urbanAt, waterAt, cityPoint, type CityAsset } from './CityGenerator.js';
 import { readFileSync } from 'node:fs';
 const catalog: CityAsset[] = JSON.parse(readFileSync(new URL('../../art-source/urban-warfare/cutout-catalog.json', import.meta.url), 'utf8'));
+
+test('street ends taper continuously into dirt, with no sidewalk across the carriageway', () => {
+  const blocks=[{left:10,right:20,top:10,bottom:20,district:'residential'}];
+  for(const axis of ['u','v']) {
+    const runs=urbanStreetRuns({blocks,river:50,riverReach:[30,40]},{axis,fixed:9});
+    assert.deepEqual(runs,[[8.5,20.5]]);
+    for(const half of [.29,.42]) {
+      assert.deepEqual(roadEndProfile(runs,15,half),[half,.62]);
+      let previous=.62;
+      for(let d=0;d<=1.1;d+=.01) {
+        const [core,rim]=roadEndProfile(runs,20.5+d,half);
+        assert(core>=0 && core<=half && rim>=core && rim<=previous+1e-10);
+        if(d>=.5) assert.equal(core,rim,'Sidewalks end before the asphalt tongue');
+        previous=rim;
+      }
+      assert.deepEqual(roadEndProfile(runs,22.2,half),[0,0]);
+    }
+  }
+});
 
 test('sidewalk cuts stay inside the walking surface, never the repeated damaged lip', () => {
   for(const seed of [0,1,42,3189639203]) for(const alongU of [false,true])
