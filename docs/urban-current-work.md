@@ -1,6 +1,15 @@
 # Urban implementation / acceptance checkpoint
 
-**Latest — starts, names, road ends and zoomed river edges:**
+**Latest — cargo boat cut:** [urban-boat-cut.md](urban-boat-cut.md).
+Pixel-traced hull and recovered original lower waterline; quay fragments and
+scenery through the cabin removed. No scaling, recoloring or gameplay changes.
+Native views in both orientations inspected. 111 TS / 34 Python and native checks
+pass; all 14 complete plans, binary maps and ground PNGs unchanged. Installed
+menu/start `urban-Cf3LFw`. Fresh maps required; no release/deployment.
+University/bank architectural-scale concern remains open; both universities are
+currently Scale 1 with unchanged visible source pixels, not downsampled.
+
+**Previous — starts, names, road ends and zoomed river edges:**
 [urban-starts-names-and-transitions.md](urban-starts-names-and-transitions.md).
 City -> Tiberium -> player, with equal road-free fields; English civilian names;
 short rounded asphalt-to-dirt ends; no leaking blue logical-water outlines at low

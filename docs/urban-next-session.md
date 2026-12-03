@@ -14,7 +14,17 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
-**Neueste Umsetzung:** `urban-starts-names-and-transitions.md`: Alle vier Punkte
+**Neueste Umsetzung:** `urban-boat-cut.md`: Frachtschiff pixelgenau freigestellt;
+ursprüngliche untere Wasserlinie wiederhergestellt, Kai-/Schaumreste oberhalb des
+Boots und durch die Kabine entfernt. Keine Skalierung/Neuzeichnung. Native Ansichten
+beider Ausrichtungen geprüft; 111 TS / 34 Python und native Parität bestanden.
+Alle 14 vollständigen Pläne, Binärkarten und Boden-PNGs unverändert. Installiert,
+Menü/Start `urban-Cf3LFw`; frische Karten nötig. Kein Release/Deployment.
+**Offen:** Universität wirkt im Vergleich zur Bank zu klein. Aktuell beide Varianten
+Scale 1, sichtbare RGB-Pixel original; kein Downsampling. Relativer Fenster-/
+Geschossmaßstab ist damit noch nicht gelöst. Universität NICHT verändert.
+
+**Vorherige Umsetzung:** `urban-starts-names-and-transitions.md`: Alle vier Punkte
 umgesetzt: Stadt -> Tiberium -> Spielerstart; gleich große Ressourcenfelder ohne
 Straßen-/Gebäudeüberlagerung; englische Gebäudenamen ohne Soviet/Asset-Suffixe;
 kurze runde Asphaltabschlüsse mit früher endendem Gehweg; herauszoomabhängige

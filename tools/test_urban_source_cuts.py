@@ -53,6 +53,24 @@ class UrbanSourceCutsTests(unittest.TestCase):
                 self.assertEqual(cut.size, installed.size)
                 self.assertEqual(cut.tobytes(), installed.tobytes())
 
+    def test_cargo_boat_recovers_waterline_without_pier_fragments(self):
+        spec = next(s for s in CUTS if s['id'] == 'urban-river-cargo-boat')
+        cut, bounds, _ = extract(spec)
+        self.assertEqual(cut.size, (47, 33))
+        self.assertEqual(spec['ground'], [132, 197])
+        self.assertNotIn('pixel_scale', spec)
+        def alpha(x, y):
+            return cut.getpixel((x-bounds[0], y-bounds[1]))[3] if bounds[0] <= x < bounds[2] and bounds[1] <= y < bounds[3] else 0
+        # Original roof, cabin post, bow, and the previously clipped lower wake.
+        for point in [(119,178),(144,194),(155,201),(114,195),(117,197),
+                      (120,200),(125,203),(131,206),(138,209),(143,210),
+                      (145,209),(148,208),(150,207),(152,206)]:
+            self.assertEqual(alpha(*point),255,point)
+        # Quay stone/foam and scenery visible through the open cabin are not boat.
+        for point in [(142,186),(148,196),(152,198),(156,200),
+                      (139,190),(141,191),(141,192)]:
+            self.assertEqual(alpha(*point),0,point)
+
     def test_replaced_source_requires_review(self):
         name = CUTS[0]['source']
         with patch.dict(SOURCE_HASHES, {name:'not-the-inventoried-source'}):
