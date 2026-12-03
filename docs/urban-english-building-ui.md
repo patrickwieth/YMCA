@@ -1,5 +1,21 @@
 # Complete English building details and evacuation controls
 
+## Follow-up: show only relevant capabilities
+
+Per user request, remove `No income` and `Does not fire outside`. Ordinary garrisons
+show **Garrison can fire from this building** only when they have AttackOpenTopped.
+Income and its bonus details appear only when CurrentIncome is positive; capable
+income buildings still show paused payments while empty or contested. No economic,
+attack or evacuation mechanics changed.
+
+38 Python Urban tests and native occupation `wJc0Kg` pass, including actual outward
+fire, real evacuation buttons and assertions that irrelevant labels are absent.
+Both updated panels visually inspected; evidence replaces the two English UI panel
+crops. Final isolated build and guarded regular installation pass; restart required.
+No map/kit regeneration needed for this follow-up. Logs: `.tmp/urban-ui-capabilities/`.
+
+## Original English UI correction
+
 The earlier English-name change did not translate `UrbanBuildingDetails.Describe`
 or the two evacuation-button labels. This was an incomplete implementation, not
 an old-map-only issue.

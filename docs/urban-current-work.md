@@ -1,6 +1,9 @@
 # Urban implementation / acceptance checkpoint
 
 **Latest — complete English building UI:** [urban-english-building-ui.md](urban-english-building-ui.md).
+Follow-up: omit negative income/fire labels. Show `Garrison can fire from this
+building` only for firing garrisons and income only when positive. 38 Python tests
+and native occupation/UI `wJc0Kg` pass; panels reviewed and installed. Restart needed.
 The earlier name-only translation missed detail text and evacuation buttons; both
 are now English, including empty/occupied/contested states and neighborhood income.
 Native occupation and real-button checks `ZiEE0B` pass; both panels visually checked.

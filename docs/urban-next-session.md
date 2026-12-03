@@ -14,6 +14,12 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
+**Nachtrag:** Keine Hinweise `No income` / `Does not fire outside` mehr. Nur bei
+feuerfähiger Besatzung: `Garrison can fire from this building`; Einkommen nur bei
+positivem Betrag (bei Leerstand/Umkämpft weiter mit Pausenhinweis). 38 Python und
+native Besatzungs-/UI-Prüfung `wJc0Kg` bestanden, beide Panels visuell geprüft,
+lokal installiert. Spielneustart; keine Karten-/Kit-Änderung oder Gameplayänderung.
+
 **Neueste Umsetzung:** `urban-english-building-ui.md`: Die frühere Namensübersetzung
 hatte Detailtexte und Räumen-Schaltflächen ausgelassen. Jetzt alle Gebäudedetails
 und beide Schaltflächen Englisch, inklusive Leer/Besetzt/Umkämpft und Bankbonus.

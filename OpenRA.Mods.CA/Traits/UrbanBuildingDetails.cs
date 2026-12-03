@@ -45,8 +45,10 @@ namespace OpenRA.Mods.CA.Traits
 			{
 				var garrison = self.TraitOrDefault<Garrisonable>();
 				if (garrison == null) return text + "\nCannot be garrisoned";
-				return text + $"\nGarrison: {garrison.GarrisonerCount} / {garrison.Info.MaxWeight}" +
-					"\nFires outside: standard infantry weapons\nNo income; owner can evacuate the garrison";
+				text += $"\nGarrison: {garrison.GarrisonerCount} / {garrison.Info.MaxWeight}";
+				if (self.TraitOrDefault<AttackOpenTopped>() != null)
+					text += "\nGarrison can fire from this building";
+				return text;
 			}
 			var defenders = income.Count(self.Owner);
 			text += $"\nGarrison: {defenders} / {income.Info.Capacity}";
@@ -54,11 +56,15 @@ namespace OpenRA.Mods.CA.Traits
 				text += $"\nAttackers: {income.Occupants.Count - defenders} / {income.Info.Capacity}" +
 					$"\nContested: {Math.Ceiling(income.RemainingTicks * self.World.Timestep / 1000d):0} s";
 			else text += income.Occupants.Count == 0 ? "\nStatus: Empty" : "\nStatus: Occupied";
-			text += $"\nIncome: ${income.CurrentIncome} / {income.Info.IncomeMilliseconds / 1000d:0.#} s";
-			if (income.Contested || income.Occupants.Count == 0) text += " (paused)";
-			if (income.Info.IncomePerNeighbor > 0)
-				text += $"\nNearby: {income.NeighborhoodCount} intact civilian buildings (>=50% HP), bonus up to ${income.Info.MaxNeighborhoodBonus}";
-			return text + "\nDoes not fire outside";
+			var currentIncome = income.CurrentIncome;
+			if (currentIncome > 0)
+			{
+				text += $"\nIncome: ${currentIncome} / {income.Info.IncomeMilliseconds / 1000d:0.#} s";
+				if (income.Contested || income.Occupants.Count == 0) text += " (paused)";
+				if (income.Info.IncomePerNeighbor > 0)
+					text += $"\nNearby: {income.NeighborhoodCount} intact civilian buildings (>=50% HP), bonus up to ${income.Info.MaxNeighborhoodBonus}";
+			}
+			return text;
 		}
 	}
 }

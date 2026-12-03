@@ -57,7 +57,8 @@ namespace OpenRA.Mods.CA.Traits
 					var emptyDetails = bank.Trait<UrbanBuildingDetails>().Describe(player);
 					Check(emptyDetails.Contains("Type: ") && emptyDetails.Contains("Owner: Neutral") &&
 						emptyDetails.Contains("Garrison: 0 / 6") && emptyDetails.Contains("Status: Empty") &&
-						emptyDetails.Contains(" (paused)") && emptyDetails.Contains("Does not fire outside"), "English empty building details");
+						emptyDetails.Contains("Income: $") && emptyDetails.Contains(" (paused)") &&
+						!emptyDetails.Contains("fire") && !emptyDetails.Contains("No income"), "English empty building details without negative capability labels");
 					enemy = world.Players.Single(p => p.InternalName == "Creeps");
 					first = Spawn(world, "rifle", player); OrderEnter(first); phase = 1; break;
 				case 1:
@@ -198,8 +199,8 @@ namespace OpenRA.Mods.CA.Traits
 					Check(bank.Owner == player && !houseOccupant.IsInWorld && houseOccupant.Owner == player, "house entry and temporary ownership");
 					Check(bank.TraitOrDefault<UrbanIncomeBuilding>() == null, "ordinary houses do not mint income");
 					var houseDetails = bank.Trait<UrbanBuildingDetails>().Describe(player);
-					Check(houseDetails.Contains("Garrison: 1 / 6") && houseDetails.Contains("Fires outside: standard infantry weapons") &&
-						houseDetails.Contains("No income; owner can evacuate the garrison"), "English house details and live count");
+					Check(houseDetails.Contains("Garrison: 1 / 6") && houseDetails.Contains("Garrison can fire from this building") &&
+						!houseDetails.Contains("income") && !houseDetails.Contains("Income:"), "English house firing capability without income text");
 					Pass("house movement entry, temporary ownership, count, no income");
 					world.Selection.Combine(world, new[] { bank }, false, false);
 					renderer.Viewport.AdjustZoom((float)Math.Log(.75f / renderer.Viewport.Zoom));
