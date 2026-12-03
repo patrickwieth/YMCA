@@ -14,6 +14,11 @@ Engine-Änderungen müssen als Patch unter `tools/patches/` registriert werden.
 
 ## Priorisierte offene Arbeit
 
+**Checkpoint/Aufräumen:** `workspace-cleanup.md`. Temporäre Schreibtests/Buildlogs
+entfernt, lokale Caches und Kartenarchive vor versehentlichem Commit/Packaging
+abgesichert. Originale, Modelle, Regressionstests und Replayarchive bleiben erhalten.
+**Uni erledigt:** Nutzer akzeptiert ausdrücklich Originalgröße/Scale 1. NICHT vergrößern.
+
 **Nachtrag:** Keine Hinweise `No income` / `Does not fire outside` mehr. Nur bei
 feuerfähiger Besatzung: `Garrison can fire from this building`; Einkommen nur bei
 positivem Betrag (bei Leerstand/Umkämpft weiter mit Pausenhinweis). 38 Python und
@@ -26,7 +31,7 @@ und beide Schaltflächen Englisch, inklusive Leer/Besetzt/Umkämpft und Bankbonu
 Native Besatzungs-/UI-Klickprüfung `ZiEE0B`, Sichtprüfung beider Panels, 37 Python /
 113 TS bestanden. Installiert, Menü/Start `urban-Vo8oF6`; Spielneustart für UI-Code.
 Alle 14 generierten Pläne, Binärkarten und PNGs unverändert. Kein Gameplay-Eingriff,
-Release oder Deployment. Universität/Bank-Größenwirkung bleibt offen.
+Release oder Deployment. Uni-Größe anschließend unverändert akzeptiert.
 
 **Vorherige Umsetzung:** `urban-water-sampling.md`: Urban-Wasser verwendet die ganze
 768x384-Quellraute statt des wiederholten 128x64-Ausschnitts, ohne Skalierung oder
@@ -34,7 +39,7 @@ Farbänderung. Native Nahansichten beider Ausrichtungen und .25x-Flussansicht ge
 113 TS / 34 Python und native Parität bestanden. Alle 14 Pläne, Binärkarten und
 Boden-Alpha-Masken unverändert. Menü/Start `urban-FbZn75`, lokal installiert;
 frische Karten nötig. Keine Änderung am gemeinsamen Rubberduck-Renderer, kein
-Release/Deployment. Universität/Bank-Größenwirkung weiterhin offen.
+Release/Deployment. Uni-Größe anschließend unverändert akzeptiert.
 
 **Vorherige Umsetzung:** `urban-boat-cut.md`: Frachtschiff pixelgenau freigestellt;
 ursprüngliche untere Wasserlinie wiederhergestellt, Kai-/Schaumreste oberhalb des
@@ -42,9 +47,8 @@ Boots und durch die Kabine entfernt. Keine Skalierung/Neuzeichnung. Native Ansic
 beider Ausrichtungen geprüft; 111 TS / 34 Python und native Parität bestanden.
 Alle 14 vollständigen Pläne, Binärkarten und Boden-PNGs unverändert. Installiert,
 Menü/Start `urban-Cf3LFw`; frische Karten nötig. Kein Release/Deployment.
-**Offen:** Universität wirkt im Vergleich zur Bank zu klein. Aktuell beide Varianten
-Scale 1, sichtbare RGB-Pixel original; kein Downsampling. Relativer Fenster-/
-Geschossmaßstab ist damit noch nicht gelöst. Universität NICHT verändert.
+**Abgeschlossen:** Universität bleibt auf ausdrücklichen Nutzerwunsch unverändert.
+Beide Varianten Scale 1, sichtbare RGB-Pixel original; kein Downsampling.
 
 **Vorherige Umsetzung:** `urban-starts-names-and-transitions.md`: Alle vier Punkte
 umgesetzt: Stadt -> Tiberium -> Spielerstart; gleich große Ressourcenfelder ohne

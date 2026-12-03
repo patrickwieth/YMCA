@@ -40,6 +40,8 @@ jobs:
         run: |
           make
           make check-packaging-scripts
+          python3 -m unittest discover -s tools -p 'test_package_mod_data.py'
+          python3 tools/package_mod_data.py . --check-only
           dotnet test Modular.Tests/Modular.Tests.csproj --configuration Release
 
       - name: Check Mod

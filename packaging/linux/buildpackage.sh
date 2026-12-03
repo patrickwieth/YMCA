@@ -76,7 +76,7 @@ done
 echo "Building mod files"
 install_mod_assemblies "${TEMPLATE_ROOT}" "${APPDIR}/usr/lib/openra" "linux-x64" "net6" "${TEMPLATE_ROOT}/${ENGINE_DIRECTORY}"
 
-cp -Lr "${TEMPLATE_ROOT}/mods/"* "${APPDIR}/usr/lib/openra/mods"
+python3 "${TEMPLATE_ROOT}/tools/package_mod_data.py" "${TEMPLATE_ROOT}" "${APPDIR}/usr/lib/openra/mods" || exit 1
 
 set_engine_version "${ENGINE_VERSION}" "${APPDIR}/usr/lib/openra"
 if [ "${PACKAGING_OVERWRITE_MOD_VERSION}" == "True" ]; then

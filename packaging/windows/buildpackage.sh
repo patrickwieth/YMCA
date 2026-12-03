@@ -103,7 +103,7 @@ function build_platform()
 	echo "Building mod files (${PLATFORM})"
 	install_mod_assemblies "${TEMPLATE_ROOT}" "${BUILTDIR}" "win-${PLATFORM}" "net6" "${TEMPLATE_ROOT}/${ENGINE_DIRECTORY}"
 
-	cp -Lr "${TEMPLATE_ROOT}/mods/"* "${BUILTDIR}/mods"
+	python3 "${TEMPLATE_ROOT}/tools/package_mod_data.py" "${TEMPLATE_ROOT}" "${BUILTDIR}/mods" || exit 1
 
 	set_engine_version "${ENGINE_VERSION}" "${BUILTDIR}"
 	if [ "${PACKAGING_OVERWRITE_MOD_VERSION}" == "True" ]; then

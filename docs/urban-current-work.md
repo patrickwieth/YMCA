@@ -1,5 +1,10 @@
 # Urban implementation / acceptance checkpoint
 
+**Cleanup checkpoint:** [workspace-cleanup.md](workspace-cleanup.md). Temporary
+write tests/build logs removed; local archives/caches excluded from accidental
+staging and packaging. Sources, regression fixtures and replay history retained.
+**University decision:** user explicitly accepted original Scale 1; leave unchanged.
+
 **Latest — complete English building UI:** [urban-english-building-ui.md](urban-english-building-ui.md).
 Follow-up: omit negative income/fire labels. Show `Garrison can fire from this
 building` only for firing garrisons and income only when positive. 38 Python tests
@@ -15,7 +20,7 @@ The repeated 128x64 water crop is replaced by the full native 768x384 source
 rhombus. Native close views in both orientations and .25x river view inspected;
 113 TS / 34 Python and native parity pass. All 14 plans, binaries and ground
 alpha masks unchanged. Installed menu/start `urban-FbZn75`; fresh maps required.
-No shared-renderer change, release or deployment. University scale remains open.
+No shared-renderer change, release or deployment. University scale subsequently accepted unchanged.
 
 **Previous — cargo boat cut:** [urban-boat-cut.md](urban-boat-cut.md).
 Pixel-traced hull and recovered original lower waterline; quay fragments and
@@ -23,8 +28,8 @@ scenery through the cabin removed. No scaling, recoloring or gameplay changes.
 Native views in both orientations inspected. 111 TS / 34 Python and native checks
 pass; all 14 complete plans, binary maps and ground PNGs unchanged. Installed
 menu/start `urban-Cf3LFw`. Fresh maps required; no release/deployment.
-University/bank architectural-scale concern remains open; both universities are
-currently Scale 1 with unchanged visible source pixels, not downsampled.
+Both universities retain Scale 1 and unchanged visible source pixels. The user
+subsequently accepted this size; no resize is pending.
 
 **Previous — starts, names, road ends and zoomed river edges:**
 [urban-starts-names-and-transitions.md](urban-starts-names-and-transitions.md).
